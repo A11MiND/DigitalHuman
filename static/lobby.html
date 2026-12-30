@@ -1,263 +1,27 @@
 <!DOCTYPE html>
-<html lang="zh-HK">
+<html lang="zh-Hant" data-locale="zh-Hant" data-title-key="brand">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>數字人殿堂</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏛️</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2226%22 fill=%22%23FFD60A%22/><path d=%22M26 30h48a6 6 0 0 1 6 6v26a6 6 0 0 1-6 6H48L32 80V68h-6a6 6 0 0 1-6-6V36a6 6 0 0 1 6-6z%22 fill=%22%23101012%22/><circle cx=%2240%22 cy=%2249%22 r=%224.5%22 fill=%22%23FFD60A%22/><circle cx=%2256%22 cy=%2249%22 r=%224.5%22 fill=%22%23FFD60A%22/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@300;500;700&family=Noto+Sans+TC:wght@300;400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Sans+SC:wght@400;500;700;900&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/palace.css">
+<script src="/js/i18n.js"></script>
+<script src="/js/voices.js"></script>
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-
-  body {
-    font-family: "Noto Sans TC", -apple-system, sans-serif;
-    background: #08080f;
-    color: #d4c8b0;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    overflow-x: hidden;
-  }
-
-  /* ── Background ambient glow ── */
-  body::before {
-    content: '';
-    position: fixed;
-    top: -30%;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 600px;
-    height: 600px;
-    background: radial-gradient(circle, rgba(138,109,59,0.08) 0%, transparent 70%);
-    pointer-events: none;
-    z-index: 0;
-  }
-
-  /* ── Header ── */
-  .header {
-    position: relative;
-    z-index: 1;
-    padding: 50px 24px 10px;
-    text-align: center;
-  }
-  .header h1 {
-    font-family: "Noto Serif TC", serif;
-    font-size: 32px;
-    font-weight: 500;
-    letter-spacing: 6px;
-    color: #c8b888;
-    text-shadow: 0 0 40px rgba(180,140,90,0.15);
-  }
-  .header .subtitle {
-    font-size: 13px;
-    font-weight: 300;
-    color: #6b6048;
-    margin-top: 10px;
-    letter-spacing: 2px;
-  }
-
-  /* ── Grid ── */
-  .grid {
-    position: relative;
-    z-index: 1;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 26px;
-    padding: 32px 24px 60px;
-    max-width: 780px;
-    width: 100%;
-  }
-
-  /* ── Character Card ── */
-  .card {
-    background: linear-gradient(145deg, rgba(30,26,18,0.9), rgba(18,16,12,0.95));
-    border: 1px solid rgba(180,140,90,0.2);
-    border-radius: 18px;
-    overflow: hidden;
-    cursor: pointer;
-    transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1.2);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    -webkit-tap-highlight-color: transparent;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.3), 0 0 12px rgba(138,109,59,0.06);
-  }
-  .card:focus-visible {
-    outline: 2px solid rgba(180,140,90,0.5);
-    outline-offset: 2px;
-    border-radius: 20px;
-  }
-  .card:hover {
-    transform: translateY(-6px);
-    border-color: rgba(180,140,90,0.5);
-    box-shadow: 0 16px 48px rgba(0,0,0,0.5), 0 0 28px rgba(138,109,59,0.15);
-  }
-  .card:active { transform: scale(0.97); }
-
-  .card-media {
-    position: relative;
-    width: 100%;
-    aspect-ratio: 3/4;
-    overflow: hidden;
-    background: linear-gradient(135deg, rgba(30,25,15,0.8), rgba(10,10,15,0.9));
-  }
-  .card-media img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transform: scale(1.08);
-    transition: transform 0.6s ease;
-  }
-  .card:hover .card-media img { transform: scale(1.14); }
-
-  /* ── Hover video preview ── */
-  .card-media .hover-video {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transform: scale(1.08);
-    opacity: 0;
-    transition: opacity 0.3s ease, transform 0.6s ease;
-    pointer-events: none;
-    z-index: 2;
-  }
-  .card:hover .card-media .hover-video { opacity: 1; transform: scale(1.14); }
-
-  .card-media .gradient-overlay {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 50%;
-    background: linear-gradient(to top, rgba(8,8,15,0.9), transparent);
-    pointer-events: none;
-  }
-
-  .card-body {
-    padding: 18px 16px;
-    text-align: center;
-  }
-  .card-name {
-    font-family: "Noto Serif TC", serif;
-    font-size: 18px;
-    font-weight: 500;
-    color: #e8dcc8;
-    letter-spacing: 2px;
-    text-shadow: 0 1px 4px rgba(0,0,0,0.3);
-  }
-  .card-role {
-    font-size: 12px;
-    font-weight: 400;
-    color: #a09070;
-    margin-top: 5px;
-    letter-spacing: 1px;
-  }
-
-  /* ── Import Card ── */
-  .card-import {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 320px;
-    background: rgba(25,22,15,0.6);
-    border: 2px dashed rgba(180,140,90,0.2);
-    border-radius: 18px;
-    cursor: pointer;
-    backdrop-filter: blur(4px);
-    transition: all 0.25s ease;
-    box-shadow: 0 4px 16px rgba(0,0,0,0.2);
-  }
-  .card-import:hover {
-    border-color: rgba(180,140,90,0.5);
-    background: rgba(35,30,20,0.8);
-    transform: translateY(-3px);
-    box-shadow: 0 8px 28px rgba(0,0,0,0.3), 0 0 16px rgba(138,109,59,0.1);
-  }
-  .card-import .icon-circle {
-    width: 52px;
-    height: 52px;
-    border-radius: 50%;
-    background: rgba(255,255,255,0.04);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-bottom: 14px;
-  }
-  .card-import .icon-circle svg { width: 22px; height: 22px; stroke: #6b6048; }
-  .card-import span {
-    font-size: 13px;
-    color: #6b6048;
-    font-weight: 300;
-    letter-spacing: 1px;
-  }
-  .card-dev-tag {
-    font-size: 10px;
-    color: #8a7b5a;
-    margin-top: 6px;
-    letter-spacing: 1px;
-  }
-
-  /* ── States ── */
-  .loading, .empty {
-    grid-column: 1 / -1;
-    text-align: center;
-    padding: 60px 20px;
-    color: #4a4030;
-    font-size: 14px;
-    font-weight: 300;
-  }
-  .empty-inner {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-  }
-  .empty-icon {
-    width: 52px; height: 52px;
-    border-radius: 50%;
-    background: rgba(255,255,255,0.03);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 24px;
-    opacity: 0.35;
-  }
-  .empty-text { font-size: 14px; color: #6b6048; letter-spacing: 1px; }
-  .empty-hint { font-size: 11px; color: #3a3028; }
-
-  @media (prefers-reduced-motion: reduce) {
-    .card { transition: none; }
-    .card:hover { transform: none; }
-    .card-media img { transition: none; }
-    .card:hover .card-media img { transform: scale(1.08); }
-    .card-media .hover-video { transition: none; }
-  }
-
-  #fileInput { display: none; }
-
-  /* ── Footer ── */
-  .footer {
-    position: relative;
-    z-index: 1;
-    padding: 0 20px 30px;
-    font-size: 11px;
-    color: #3a3028;
-    letter-spacing: 1px;
-  }
-
-  /* ── Creation Wizard ── */
+  /* ── Creation wizard ──────────────────────────────────────────
+     Same flow and same element ids as before, relit for the light
+     theme so it no longer reads as a different product.           */
   .wizard-overlay {
     position: fixed;
     inset: 0;
-    z-index: 50;
-    background: rgba(6,6,12,0.88);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    z-index: 90;
+    background: rgba(16,24,40,.34);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     display: none;
     align-items: center;
     justify-content: center;
@@ -265,110 +29,119 @@
   }
   .wizard-overlay.open { display: flex; }
   .wizard {
-    width: min(760px, 100%);
+    width: min(780px, 100%);
     max-height: 92vh;
     overflow: auto;
-    background: rgba(18,17,15,0.96);
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 16px;
-    box-shadow: 0 24px 80px rgba(0,0,0,0.45);
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: 0 40px 90px -30px rgba(16,24,40,.45);
   }
   .wizard-head {
     position: sticky;
     top: 0;
     z-index: 2;
-    background: rgba(18,17,15,0.98);
-    border-bottom: 1px solid rgba(255,255,255,0.07);
-    padding: 18px 20px 14px;
+    background: rgba(255,255,255,.96);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line-2);
+    padding: 20px 22px 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
   }
-  .wizard-title {
-    font-family: "Noto Serif TC", serif;
-    color: #d4c8b0;
-    font-size: 20px;
-    letter-spacing: 2px;
-  }
+  .wizard-title { font-size: 20px; font-weight: 800; letter-spacing: -0.015em; }
   .wizard-close {
-    width: 34px;
-    height: 34px;
+    width: 34px; height: 34px;
     border-radius: 50%;
-    border: 1px solid rgba(255,255,255,0.1);
-    background: rgba(255,255,255,0.04);
-    color: #d4c8b0;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink-soft);
     cursor: pointer;
-    font-size: 22px;
+    font-size: 21px;
     line-height: 1;
+    flex-shrink: 0;
   }
-  .wizard-body { padding: 20px; }
+  .wizard-close:hover { background: #F5F6F8; }
+  .wizard-body { padding: 22px; }
   .wizard-steps {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(var(--steps, 7), 1fr);
     gap: 6px;
-    margin-bottom: 20px;
+    margin-bottom: 22px;
   }
-  .step-dot {
-    height: 5px;
-    border-radius: 999px;
-    background: rgba(255,255,255,0.08);
-  }
-  .step-dot.on { background: #a8874f; }
+  .step-dot { height: 5px; border-radius: 999px; background: #E9EBEF; }
+  .step-dot.on { background: var(--yellow); }
   .wizard-panel { display: none; }
   .wizard-panel.active { display: block; }
-  .field { margin-bottom: 14px; }
+  .field { margin-bottom: 15px; }
   .field label {
     display: block;
-    font-size: 12px;
-    color: #8a7b5a;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
     margin-bottom: 7px;
-    letter-spacing: 1px;
   }
+  .field-hint {
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.4;
+    margin: -3px 0 7px;
+  }
+  .lang-search {
+    width: 100%;
+    border: 1px solid var(--line);
+    background: #FCFDFD;
+    border-radius: 10px;
+    color: var(--ink);
+    padding: 9px 12px;
+    font: 13px/1.4 var(--font-sans);
+    outline: none;
+    margin-bottom: 6px;
+  }
+  .lang-search:focus { border-color: var(--yellow-deep); }
   .field input, .field textarea, .field select {
     width: 100%;
-    border: 1px solid rgba(255,255,255,0.1);
-    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--line);
+    background: #FCFDFD;
     border-radius: 10px;
-    color: #e7decc;
+    color: var(--ink);
     padding: 11px 12px;
-    font: 14px/1.5 "Noto Sans TC", -apple-system, sans-serif;
+    font: 14px/1.5 var(--font-sans);
     outline: none;
+    transition: border-color .15s ease, box-shadow .15s ease;
   }
-  .field textarea { min-height: 110px; resize: vertical; }
-  .two-col {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
+  .field input:focus, .field textarea:focus, .field select:focus {
+    border-color: var(--yellow-deep);
+    box-shadow: 0 0 0 3px rgba(255,214,10,.28);
+    background: #fff;
   }
-  .wizard-actions {
-    display: flex;
-    justify-content: space-between;
-    gap: 10px;
-    margin-top: 18px;
-  }
+  .field textarea { min-height: 112px; resize: vertical; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .wizard-actions { display: flex; justify-content: space-between; gap: 10px; margin-top: 20px; }
   .wiz-btn {
-    border: 1px solid rgba(255,255,255,0.1);
-    background: rgba(255,255,255,0.06);
-    color: #d4c8b0;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
     border-radius: 10px;
-    padding: 10px 16px;
+    padding: 11px 17px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
     cursor: pointer;
-    min-width: 96px;
+    min-width: 98px;
   }
+  .wiz-btn:hover { background: #F5F6F8; }
   .wiz-btn.primary {
-    background: rgba(168,135,79,0.75);
-    border-color: rgba(168,135,79,0.45);
-    color: #fff;
+    background: var(--yellow);
+    border-color: var(--yellow);
+    color: var(--ink);
+    font-weight: 700;
   }
-  .wiz-btn:disabled { opacity: 0.45; cursor: wait; }
-  .status-line {
-    min-height: 20px;
-    margin-top: 10px;
-    color: #8a7b5a;
-    font-size: 12px;
-  }
-  .status-line.error { color: #d87070; }
+  .wiz-btn.primary:hover { background: var(--yellow-deep); border-color: var(--yellow-deep); }
+  .wiz-btn:disabled { opacity: .5; cursor: wait; }
+  .status-line { min-height: 20px; margin-top: 10px; color: var(--muted); font-size: 12.5px; }
+  .status-line.error { color: #C8322D; }
   .image-choice-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
@@ -376,184 +149,508 @@
     margin-top: 12px;
   }
   .image-choice {
+    position: relative;
     border: 2px solid transparent;
     border-radius: 12px;
     overflow: hidden;
-    background: rgba(255,255,255,0.04);
+    background: #F2F4F6;
     cursor: pointer;
   }
-  .image-choice.selected { border-color: #a8874f; }
-  .image-choice img {
-    width: 100%;
-    aspect-ratio: 3/4;
-    display: block;
-    object-fit: cover;
+  .image-choice.selected { border-color: var(--yellow-deep); }
+  .image-choice img { width: 100%; aspect-ratio: 3/4; display: block; object-fit: cover; }
+  .image-zoom-btn {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(16,16,18,.55);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 2;
   }
-  .preview-video-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin-top: 12px;
+  .image-zoom-btn:hover { background: rgba(16,16,18,.8); }
+  .image-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    background: rgba(10,10,12,.92);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
   }
+  .image-lightbox.open { display: flex; }
+  .image-lightbox img {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 10px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  }
+  .image-lightbox-close {
+    position: fixed;
+    top: 18px;
+    right: 22px;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,.12);
+    color: #fff;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    z-index: 201;
+  }
+  .image-lightbox-close:hover { background: rgba(255,255,255,.22); }
+  .preview-video-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
   .preview-video-grid video {
     width: 100%;
     aspect-ratio: 3/4;
     object-fit: cover;
-    background: #000;
+    background: #111;
     border-radius: 12px;
   }
+  #fileInput, #knowledgeInput { display: none; }
+  .field textarea.short { min-height: 72px; }
+  .field textarea.tall { min-height: 220px; }
+  .label-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 7px; }
+  .label-row label { margin-bottom: 0; }
+  .row-actions, .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .wiz-btn.mini { min-width: auto; padding: 5px 10px; font-size: 12px; }
+  .link-btn {
+    border: none; background: none; padding: 0; cursor: pointer;
+    font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ink-soft);
+    text-decoration: underline; text-underline-offset: 2px;
+  }
+  .link-btn:hover { color: var(--ink); }
+  #btnRetryKey { margin-left: 6px; }
+
+  /* 椭圆开关：普通模式 ◯ 智能模式 */
+  .mode-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .mode-label { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .mode-row.smart .mode-label:last-child, .mode-row:not(.smart) .mode-label:first-child { color: var(--ink); }
+  .switch {
+    position: relative; width: 46px; height: 26px; flex-shrink: 0;
+    border: none; border-radius: 999px; background: #D5D9E0; cursor: pointer;
+    transition: background .18s ease;
+  }
+  .switch[aria-checked="true"] { background: var(--yellow-deep); }
+  .switch:disabled { opacity: .45; cursor: not-allowed; }
+  .switch-knob {
+    position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 3px rgba(16,24,40,.3); transition: transform .18s ease;
+  }
+  .switch[aria-checked="true"] .switch-knob { transform: translateX(20px); }
+
+  .file-list { list-style: none; margin: 0 0 8px; padding: 0; }
+  .file-list li {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 7px 10px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 8px;
+    font-size: 13px; background: #FCFDFD;
+  }
+  .file-list li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agent-steps { list-style: none; margin: 12px 0 0; padding: 0; font-size: 13px; color: var(--ink-soft); }
+  .agent-steps li { display: flex; gap: 8px; padding: 3px 0; word-break: break-all; }
+  .agent-steps .ico { width: 16px; flex-shrink: 0; text-align: center; }
+  .agent-steps li.running .ico { animation: agent-spin 1s linear infinite; }
+  .agent-steps li.failed { color: #C8322D; }
+  @keyframes agent-spin { to { transform: rotate(360deg); } }
+  .agent-suggest { margin-top: 12px; padding: 12px; border: 1px dashed var(--line); border-radius: 10px; }
+  .agent-suggest label { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; margin-bottom: 6px; cursor: pointer; }
+
+  /* 平台生成 | 上传 */
+  .seg { display: inline-flex; padding: 3px; border-radius: 10px; background: #EEF0F3; margin-bottom: 14px; }
+  .seg-btn {
+    border: none; background: none; padding: 7px 14px; border-radius: 8px; cursor: pointer;
+    font: inherit; font-size: 13px; font-weight: 600; color: var(--muted);
+  }
+  .seg-btn.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(16,24,40,.12); }
+  .ack { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.45; margin: 4px 0 12px; cursor: pointer; }
+  .ack input { margin-top: 2px; flex-shrink: 0; }
+
+  /* 输入框右下角的 AI 辅助 */
+  .assist-wrap { position: relative; }
+  .assist-wrap > input { padding-right: 40px; }
+  .assist-wrap > textarea { padding-bottom: 36px; }
+  .assist-btn {
+    position: absolute; right: 7px; bottom: 7px; z-index: 3;
+    width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line);
+    background: #fff; color: var(--ink-soft); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .assist-wrap > input + .assist-btn { bottom: 50%; transform: translateY(50%); }
+  .assist-btn:hover, .assist-btn.busy { background: var(--yellow-soft); border-color: var(--yellow-deep); color: var(--ink); }
+  .assist-btn.busy svg { animation: agent-spin 1s linear infinite; }
+  .assist-menu {
+    position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; width: 220px;
+    background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 6px;
+    box-shadow: 0 18px 40px -18px rgba(16,24,40,.4);
+  }
+  .assist-menu button.item {
+    display: block; width: 100%; text-align: left; border: none; background: none;
+    padding: 8px 10px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 13.5px; color: var(--ink);
+  }
+  .assist-menu button.item:hover { background: #F5F6F8; }
+  .assist-menu button.item:disabled { color: var(--muted); cursor: default; background: none; }
+  .assist-custom { display: flex; gap: 6px; padding: 4px; }
+  .assist-custom input { flex: 1; min-width: 0; padding: 7px 9px !important; font-size: 13px !important; }
+  .assist-custom .wiz-btn { min-width: auto; padding: 6px 10px; font-size: 12.5px; }
+  .assist-error { color: #C8322D; font-size: 12px; padding: 4px 10px 2px; }
+
+  /* 生成中：锁住步骤切换和其余按钮 */
+  .busy-hint { flex: 1; align-self: center; text-align: center; font-size: 12.5px; color: var(--muted); }
+  .wizard.is-busy .wizard-actions .wiz-btn,
+  .wizard.is-busy .wizard-close { opacity: .4; cursor: not-allowed; }
+  .wizard.is-queued .wizard-close { opacity: 1; cursor: pointer; }
+  .creation-queue { margin: 0 0 18px; padding: 14px 16px; background: #f1f4f0; border: 1px solid #dce3d8; border-radius: 12px; }
+  .creation-queue[hidden], .creation-queue [hidden] { display: none; }
+  .creation-queue p { margin: 0 0 6px; overflow-wrap: anywhere; }
+  .creation-queue small { display: block; color: #5d665a; line-height: 1.5; }
+  .creation-queue .queue-controls { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  .creation-queue .queue-controls[hidden] { display: none; }
+  .creation-queue input { min-width: 0; flex: 1 1 200px; padding: 10px; border: 1px solid #bbc4b7; border-radius: 8px; }
+  .wizard.is-busy .seg-btn, .wizard.is-busy .switch, .wizard.is-busy .image-choice { cursor: not-allowed; }
+  .feedback-box { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line); }
+  .feedback-box .btn-row { margin-top: 8px; }
+  .btn-row + .field-hint { margin-top: 10px; }
+  .status-line.warn { color: #B26A00; }
+  .preview-video-grid .vid { position: relative; }
+  .vid-tag {
+    position: absolute; left: 8px; top: 8px; padding: 2px 9px; border-radius: 999px;
+    background: rgba(16,16,18,.62); color: #fff; font-size: 11px; font-weight: 600;
+  }
+
+  /* 大厅卡片上的「我的」角标 */
+  .card-badge {
+    position: absolute; top: 10px; left: 10px; z-index: 3;
+    padding: 3px 9px; border-radius: 999px; background: var(--ink); color: var(--yellow);
+    font-size: 11.5px; font-weight: 700; letter-spacing: .02em;
+  }
+
   @media (max-width: 620px) {
     .two-col, .preview-video-grid { grid-template-columns: 1fr; }
-    .grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 18px; padding: 24px 16px 50px; }
-    .card-import { min-height: 260px; }
+    .wizard-body { padding: 18px; }
+    .assist-menu { width: min(220px, calc(100vw - 72px)); }
   }
 </style>
 </head>
 <body>
 
-<div class="header">
-  <h1>數 字 人 殿 堂</h1>
-  <p class="subtitle">與歷史對話</p>
+<div class="shell">
+
+  <header class="site-header">
+    <a class="brand" href="/lobby.html">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M4.6 4.9h14.8a2 2 0 0 1 2 2v7.6a2 2 0 0 1-2 2h-7.1l-4.6 3.9v-3.9H4.6a2 2 0 0 1-2-2V6.9a2 2 0 0 1 2-2z" fill="#101012"/>
+          <circle cx="9.4" cy="10.7" r="1.35" fill="#FFD60A"/>
+          <circle cx="14.6" cy="10.7" r="1.35" fill="#FFD60A"/>
+        </svg>
+      </span>
+      <span class="brand-name" data-i18n="brand">數字人殿堂</span>
+    </a>
+
+    <div class="header-tools">
+      <div class="session-chip" id="sessionChip" hidden></div>
+      <div id="langSwitch"></div>
+      <button type="button" class="btn-yellow" id="btnHeaderStart">
+        <span data-i18n="nav.start">開始對話</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M7 17L17 7M9 7h8v8"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-copy">
+      <h1 data-i18n-headline></h1>
+      <p class="lede" data-i18n="hero.lede">與歷史人物即時對話 · 語音互動</p>
+      <div class="hero-cta">
+        <button type="button" class="btn-dark" id="btnHeroStart">
+          <span data-i18n="hero.cta">開始對話</span>
+          <span class="go" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#101012" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7 17L17 7M9 7h8v8"/>
+            </svg>
+          </span>
+        </button>
+        <p class="support" data-i18n="hero.support">和偉大的靈魂，聊聊今天的你</p>
+      </div>
+    </div>
+
+    <aside class="hero-note" aria-hidden="true">
+      <p data-i18n="hero.note">好的對話，讓過去與現在相遇。</p>
+      <svg class="swoosh" viewBox="0 0 220 20" fill="none" preserveAspectRatio="none">
+        <path d="M3 14C48 4 112 2 172 7c18 1.5 33 4 45 7" stroke="var(--note-accent)" stroke-width="2.2" stroke-linecap="round" opacity=".62"/>
+      </svg>
+      <svg class="ticks" viewBox="0 0 26 26" fill="none">
+        <path d="M4 16L8 6M13 14L15 3M21 15l4-8" stroke="var(--note-accent)" stroke-width="2.2" stroke-linecap="round" opacity=".75"/>
+      </svg>
+    </aside>
+  </section>
+
+  <main class="roster" id="roster"></main>
+
+  <footer class="site-foot"><span data-i18n="foot.build">內部測試版本</span> v 0.9.27</footer>
 </div>
 
-<div class="grid" id="grid">
-  <div class="loading">靜候先賢降臨…</div>
-</div>
-
-<div class="footer">內部測試版本 v 0.9.27</div>
 <input type="file" id="fileInput" accept=".zip">
-<input type="file" id="knowledgeInput" accept=".txt,.pdf,.docx" style="display:none">
+<input type="file" id="knowledgeInput" accept=".txt,.pdf,.docx">
+<input type="file" id="smartFileInput" accept=".txt,.pdf,.docx" multiple hidden>
+<input type="file" id="imageUploadInput" accept=".jpg,.jpeg,.png,.webp" hidden>
+<input type="file" id="idleUploadInput" accept=".mp4,.mov,.webm,.m4v" hidden>
+<input type="file" id="talkUploadInput" accept=".mp4,.mov,.webm,.m4v" hidden>
 
 <div class="wizard-overlay" id="wizardOverlay">
   <div class="wizard">
     <div class="wizard-head">
       <div>
-        <div class="wizard-title">創建新角色</div>
-        <div class="status-line" id="wizardSubtitle">API Key 只保存在本次頁面會話</div>
+        <div class="wizard-title" data-i18n="wizard.title">創建新角色</div>
+        <div class="status-line" id="wizardSubtitle" data-i18n="wizard.subtitle_default">API Key 只保存在本次頁面會話</div>
+        <button type="button" class="link-btn" id="btnRetryKey" data-i18n="wizard.retry" hidden>重試</button>
       </div>
-      <button class="wizard-close" id="wizardClose" title="關閉">×</button>
+      <button class="wizard-close" id="wizardClose" data-i18n-attr="title:wizard.close" title="關閉">×</button>
     </div>
     <div class="wizard-body">
       <div class="wizard-steps" id="wizardSteps"></div>
+      <div class="creation-queue" id="creationQueuePanel" hidden>
+        <p id="creationQueueStatus" role="status" aria-live="polite"></p>
+        <small data-i18n="queue.refresh_safe">任务在后台继续，可以关闭窗口或刷新后恢复。</small>
+        <div class="queue-controls" id="creationQueueControls" hidden>
+          <input type="password" id="creationResumeKey" autocomplete="off" aria-label="MiniMax API Key" placeholder="MiniMax API Key" hidden>
+          <button type="button" class="wiz-btn" id="btnResumeCreation" data-i18n="queue.resume">恢复任务</button>
+        </div>
+      </div>
 
+      <!-- 0 · 连接（只有自带 Key 的用户会看到） -->
       <section class="wizard-panel active" data-step="0">
-        <div class="field">
+        <div class="field" id="apiKeyField">
           <label>MiniMax API Key</label>
           <input id="wizApiKey" type="password" placeholder="sk-...">
         </div>
-        <button class="wiz-btn primary" id="btnTestKey">測試 MiniMax Key</button>
+        <div class="status-line" id="serverKeyNote" style="display:none;" data-i18n="wizard.server_key_note">
+          已使用平台配置的 MiniMax 服務，無需填寫 API Key
+        </div>
+        <button class="wiz-btn primary" id="btnTestKey" data-i18n="wizard.test_key_own">測試 MiniMax Key</button>
         <div class="status-line" id="keyStatus"></div>
       </section>
 
+      <!-- 1 · 角色设定 -->
       <section class="wizard-panel" data-step="1">
         <div class="two-col">
-          <div class="field"><label>角色名稱</label><input id="wizName" placeholder="例如：李白"></div>
-          <div class="field"><label>英文/副標題</label><input id="wizNameEn" placeholder="Poet Immortal"></div>
+          <div class="field"><label data-i18n="wizard.name_label">角色名稱</label><input id="wizName" data-i18n-attr="placeholder:wizard.name_placeholder" placeholder="例如：李白"></div>
+          <div class="field"><label data-i18n="wizard.name_en_label">英文/副標題</label><input id="wizNameEn" data-i18n-attr="placeholder:wizard.name_en_placeholder" placeholder="Poet Immortal"></div>
         </div>
-        <div class="field"><label>角色定位</label><input id="wizRole" placeholder="唐代詩人 / 科幻導師 / 品牌顧問"></div>
-        <div class="field"><label>背景設定</label><textarea id="wizBackground" placeholder="輸入角色身份、經歷、性格、禁忌和目標受眾"></textarea></div>
-        <div class="field"><label>說話設定</label><textarea id="wizSpeaking" placeholder="輸入語氣、稱呼、回覆長度、是否古風/粵語/英文等"></textarea></div>
-        <button class="wiz-btn primary" id="btnBuildPrompt">潤色角色 Prompt</button>
-        <div class="status-line" id="promptStatus"></div>
-        <div class="field" style="margin-top:14px;">
-          <label>角色 Prompt（會參考秦始皇與 Elizabeth 的現有格式，可直接編輯）</label>
-          <textarea id="wizSystemPrompt" placeholder="點擊潤色後會自動填入"></textarea>
+        <div class="field"><label data-i18n="wizard.role_label">角色定位</label><input id="wizRole" data-i18n-attr="placeholder:wizard.role_placeholder" placeholder="唐代詩人 / 科幻導師 / 品牌顧問"></div>
+        <div class="field">
+          <label data-i18n="wizard.reply_language_label">回覆語言</label>
+          <p class="field-hint" data-i18n="wizard.reply_language_hint">角色 Prompt 會用這種語言撰寫，同時決定它預設用哪種語言回答。</p>
+          <input type="text" class="lang-search" id="wizReplyLanguageSearch" data-i18n-attr="placeholder:chat.settings.search_placeholder" placeholder="輸入語言名搜尋…">
+          <select id="wizReplyLanguage"></select>
         </div>
+        <div class="field"><label data-i18n="wizard.background_label">背景設定</label><textarea id="wizBackground" data-i18n-attr="placeholder:wizard.background_placeholder" placeholder="輸入角色身份、經歷、性格、禁忌和目標受眾"></textarea></div>
+        <div class="field"><label data-i18n="wizard.speaking_label">說話設定</label><textarea id="wizSpeaking" data-i18n-attr="placeholder:wizard.speaking_placeholder" placeholder="輸入語氣、稱呼、回覆長度、是否古風/粵語/英文等"></textarea></div>
+        <p class="field-hint" data-i18n="wizard.assist_hint">每個輸入框右下角的 ✦ 可以讓 AI 幫你寫或者潤色，結果直接填回框內。</p>
       </section>
 
+      <!-- 2 · 知识库 -->
       <section class="wizard-panel" data-step="2">
-        <div class="field">
-          <label>Web Search 關鍵詞（留空時根據前面角色內容生成）</label>
-          <input id="wizSearchQuery" placeholder="例如：李白 生平 詩風 盛唐">
+        <div class="mode-row">
+          <span class="mode-label" data-i18n="wizard.knowledge_mode_normal">普通模式</span>
+          <button type="button" class="switch" id="knowledgeModeSwitch" role="switch" aria-checked="false" data-i18n-attr="aria-label:wizard.knowledge_mode_smart"><span class="switch-knob"></span></button>
+          <span class="mode-label" data-i18n="wizard.knowledge_mode_smart">智能模式</span>
         </div>
-        <div class="field">
-          <label>知識庫文本（最多 6000 字）</label>
-          <textarea id="wizKnowledge" maxlength="6000" placeholder="可直接粘貼，也可以上傳 txt/pdf/docx 後自動提取，或點擊 Web Search 生成"></textarea>
+        <p class="field-hint" id="knowledgeModeHint"></p>
+
+        <div id="knowledgeNormal">
+          <div class="field">
+            <label data-i18n="wizard.search_query_label">Web Search 關鍵詞（留空時根據前面角色內容生成）</label>
+            <input id="wizSearchQuery" data-i18n-attr="placeholder:wizard.search_query_placeholder" placeholder="例如：李白 生平 詩風 盛唐">
+          </div>
+          <button class="wiz-btn" id="btnKnowledgeUpload" data-i18n="wizard.upload_knowledge">上傳知識庫文件</button>
+          <button class="wiz-btn primary" id="btnKnowledgeSearch" data-i18n="wizard.web_search_gen">Web Search 生成知識庫</button>
         </div>
-        <button class="wiz-btn" id="btnKnowledgeUpload">上傳知識庫文件</button>
-        <button class="wiz-btn primary" id="btnKnowledgeSearch">Web Search 生成知識庫</button>
-        <div class="status-line" id="knowledgeCount">0 / 6000</div>
+
+        <div id="knowledgeSmart" hidden>
+          <div class="field">
+            <label data-i18n="wizard.knowledge_request_label">想讓角色掌握哪些知識？</label>
+            <textarea id="wizKnowledgeRequest" class="short" data-i18n-attr="placeholder:wizard.knowledge_request_placeholder"></textarea>
+          </div>
+          <div class="field">
+            <label data-i18n="wizard.knowledge_files_label">參考文件</label>
+            <ul class="file-list" id="smartFileList"></ul>
+            <button type="button" class="wiz-btn" id="btnSmartAddFiles" data-i18n="wizard.knowledge_add_files">添加文件</button>
+          </div>
+          <div class="field">
+            <label data-i18n="wizard.knowledge_urls_label">參考網址</label>
+            <textarea id="wizKnowledgeUrls" class="short" placeholder="https://..."></textarea>
+          </div>
+          <button type="button" class="wiz-btn primary" id="btnKnowledgeAgent" data-i18n="wizard.knowledge_agent_start">開始整理知識庫</button>
+          <div class="agent-suggest" id="agentSuggest" hidden>
+            <p class="field-hint" data-i18n="wizard.knowledge_agent_suggest"></p>
+            <div id="agentSuggestList"></div>
+            <button type="button" class="wiz-btn primary" id="btnAgentContinue" data-i18n="wizard.knowledge_agent_continue"></button>
+          </div>
+          <ul class="agent-steps" id="agentSteps"></ul>
+        </div>
+
+        <div class="field" style="margin-top:16px;">
+          <div class="label-row">
+            <label data-i18n="wizard.knowledge_label">知識庫文本</label>
+            <button type="button" class="link-btn" id="btnKnowledgeDownload" data-i18n="wizard.knowledge_download">下載 .md</button>
+          </div>
+          <textarea id="wizKnowledge" class="tall" data-i18n-attr="placeholder:wizard.knowledge_placeholder"></textarea>
+        </div>
+        <div class="status-line" id="knowledgeCount"></div>
         <div class="status-line" id="knowledgeStatus"></div>
       </section>
 
+      <!-- 3 · 角色 Prompt -->
       <section class="wizard-panel" data-step="3">
-        <div class="field">
-          <label>形象描述 / 圖像 Prompt</label>
-          <textarea id="wizImagePrompt" placeholder="描述角色外觀、服裝、鏡頭、光線、背景。建議 3:4 半身像，背景乾淨。"></textarea>
+        <p class="field-hint" data-i18n="wizard.prompt_step_hint">會綜合角色設定和知識庫生成；知識庫全文會在對話時另外附上。</p>
+        <button class="wiz-btn primary" id="btnBuildPrompt" data-i18n="wizard.build_prompt">生成角色 Prompt</button>
+        <div class="status-line" id="promptStatus"></div>
+        <div class="field" style="margin-top:10px;">
+          <div class="label-row">
+            <label data-i18n="wizard.system_prompt_label">角色 Prompt</label>
+            <div class="row-actions">
+              <button type="button" class="wiz-btn mini" id="btnPromptUndo" data-i18n="wizard.undo" disabled>撤銷上一版</button>
+              <button type="button" class="wiz-btn mini" id="btnPromptRedo" data-i18n="wizard.redo" disabled>恢復</button>
+            </div>
+          </div>
+          <textarea id="wizSystemPrompt" class="tall" data-i18n-attr="placeholder:wizard.system_prompt_placeholder"></textarea>
         </div>
-        <button class="wiz-btn" id="btnBuildImagePrompt">根據角色內容生成圖像 Prompt</button>
-        <button class="wiz-btn primary" id="btnGenerateImages">生成 4 張候選圖</button>
-        <div class="status-line" id="imageStatus"></div>
       </section>
 
+      <!-- 4 · 形象 -->
       <section class="wizard-panel" data-step="4">
+        <div class="seg" id="imageSourceSeg">
+          <button type="button" class="seg-btn on" data-value="generate" data-i18n="wizard.image_source_generate">平台生成</button>
+          <button type="button" class="seg-btn" data-value="upload" data-i18n="wizard.image_source_upload">上傳我的圖</button>
+        </div>
+
+        <div id="imageGenerate">
+          <div class="field">
+            <label data-i18n="wizard.image_prompt_label">形象描述 / 圖像 Prompt</label>
+            <textarea id="wizImagePrompt" data-i18n-attr="placeholder:wizard.image_prompt_placeholder"></textarea>
+          </div>
+          <div class="btn-row">
+            <button class="wiz-btn" id="btnBuildImagePrompt" data-i18n="wizard.build_image_prompt">根據角色內容生成圖像 Prompt</button>
+            <button class="wiz-btn" id="btnCopyImagePrompt" data-i18n="wizard.copy_prompt">複製 Prompt</button>
+            <button class="wiz-btn" id="btnExternalPrompt" data-i18n="wizard.external_prompt">生成英文版</button>
+            <button class="wiz-btn primary" id="btnGenerateImages" data-i18n="wizard.generate_images">生成 4 張候選圖</button>
+          </div>
+          <div class="field" id="externalPromptBox" hidden style="margin-top:14px;">
+            <div class="label-row">
+              <label data-i18n="wizard.external_prompt_label">外部平台用英文 Prompt</label>
+              <button type="button" class="link-btn" id="btnCopyExternalPrompt" data-i18n="wizard.copy_prompt">複製 Prompt</button>
+            </div>
+            <p class="field-hint" data-i18n="wizard.external_prompt_hint"></p>
+            <textarea id="wizExternalPrompt" class="short" readonly></textarea>
+          </div>
+        </div>
+
+        <div id="imageUpload" hidden>
+          <p class="field-hint" data-i18n="wizard.upload_image_hint"></p>
+          <label class="ack"><input type="checkbox" id="imageRightsAck"> <span data-i18n="wizard.rights_ack"></span></label>
+          <button type="button" class="wiz-btn primary" id="btnUploadImage" data-i18n="wizard.upload_image">選擇圖片上傳</button>
+        </div>
+
+        <div class="status-line" id="imageStatus"></div>
         <div class="image-choice-grid" id="imageChoices"></div>
-        <button class="wiz-btn primary" id="btnGenerateVideos">生成 idle/talk 視頻</button>
-        <div class="status-line" id="videoStatus"></div>
+
+        <div class="field feedback-box" id="imageFeedbackBox" hidden>
+          <label data-i18n="wizard.image_feedback_label">對這些圖片有什麼想改的？</label>
+          <textarea id="wizImageFeedback" class="short" data-i18n-attr="placeholder:wizard.image_feedback_placeholder"></textarea>
+          <div class="btn-row">
+            <button type="button" class="wiz-btn primary" id="btnImageFeedback" data-i18n="wizard.image_feedback_apply">按反饋重新生成</button>
+          </div>
+          <p class="field-hint" data-i18n="wizard.image_regen_note"></p>
+        </div>
       </section>
 
+      <!-- 5 · 视频 -->
       <section class="wizard-panel" data-step="5">
+        <div class="seg" id="videoSourceSeg">
+          <button type="button" class="seg-btn on" data-value="generate" data-i18n="wizard.video_source_generate">平台生成</button>
+          <button type="button" class="seg-btn" data-value="upload" data-i18n="wizard.video_source_upload">上傳我的視頻</button>
+        </div>
+
+        <div id="videoGenerate">
+          <p class="field-hint" data-i18n="wizard.video_generate_hint"></p>
+          <div class="field">
+            <label data-i18n="wizard.video_feedback_label">對視頻有什麼要求或想調整的？（可選）</label>
+            <textarea id="wizVideoFeedback" class="short" data-i18n-attr="placeholder:wizard.video_feedback_placeholder"></textarea>
+          </div>
+          <div class="btn-row">
+            <button class="wiz-btn primary" id="btnGenerateVideos" data-i18n="wizard.generate_videos">生成 idle/talk 視頻</button>
+            <button class="wiz-btn" id="btnRegenIdle" data-i18n="wizard.regen_video_idle" hidden>只重生成 idle</button>
+            <button class="wiz-btn" id="btnRegenTalk" data-i18n="wizard.regen_video_talk" hidden>只重生成 talk</button>
+          </div>
+          <p class="field-hint" id="videoRegenNote" data-i18n="wizard.video_regen_note" hidden></p>
+        </div>
+
+        <div id="videoUpload" hidden>
+          <p class="field-hint" data-i18n="wizard.upload_video_hint"></p>
+          <label class="ack"><input type="checkbox" id="videoRightsAck"> <span data-i18n="wizard.rights_ack"></span></label>
+          <div class="btn-row">
+            <button type="button" class="wiz-btn" id="btnUploadIdle" data-i18n="wizard.upload_idle">上傳 idle 視頻</button>
+            <button type="button" class="wiz-btn" id="btnUploadTalk" data-i18n="wizard.upload_talk">上傳 talk 視頻</button>
+          </div>
+        </div>
+
+        <div class="status-line" id="videoStatus"></div>
         <div class="preview-video-grid" id="videoPreview"></div>
+      </section>
+
+      <!-- 6 · 语音并完成 -->
+      <section class="wizard-panel" data-step="6">
+        <div class="two-col">
+          <div class="field">
+            <label data-i18n="wizard.tts_lang_label">TTS 語言</label>
+            <p class="field-hint" data-i18n="chat.settings.tts_lang_hint">這個只是給 TTS 的讀音提示（消除多音字歧義），不是選「用哪種語言回答」——回答語言由角色自己決定。</p>
+            <input type="text" class="lang-search" id="wizTtsLanguageSearch" data-i18n-attr="placeholder:chat.settings.search_placeholder" placeholder="輸入語言名搜尋…">
+            <select id="wizTtsLanguage"></select>
+          </div>
+          <div class="field">
+            <label data-i18n="wizard.tts_voice_label">TTS 語音</label>
+            <input type="text" class="lang-search" id="wizTtsVoiceSearch" data-i18n-attr="placeholder:chat.settings.search_placeholder" placeholder="輸入語言或音色名搜尋…">
+            <select id="wizTtsVoice" size="6"></select>
+          </div>
+        </div>
         <div class="field" style="margin-top:14px;">
-          <label>最終 System Prompt</label>
-          <textarea id="wizFinalPrompt"></textarea>
+          <label data-i18n="wizard.asr_lang_label">聆聽語言（ASR）</label>
+          <p class="field-hint" data-i18n="wizard.asr_lang_hint">語音輸入識別使用的語言，不會跟隨 TTS 語言自動推斷，需要獨立選擇。</p>
+          <input type="text" class="lang-search" id="wizAsrLangSearch" data-i18n-attr="placeholder:chat.settings.search_placeholder" placeholder="輸入語言名搜尋…">
+          <select id="wizAsrLang"></select>
         </div>
-        <div class="two-col" style="margin-top:14px;">
-          <div class="field">
-            <label>TTS 語音</label>
-            <select id="wizTtsVoice">
-              <optgroup label="粵語男聲" data-lang="Chinese,Yue">
-                <option value="Cantonese_PlayfulMan" selected>活潑男聲</option>
-                <option value="Cantonese_ProfessionalHost（M)">專業男主持</option>
-              </optgroup>
-              <optgroup label="粵語女聲" data-lang="Chinese,Yue">
-                <option value="Cantonese_GentleLady">溫柔女聲</option>
-                <option value="Cantonese_ProfessionalHost（F)">專業女主持</option>
-                <option value="Cantonese_CuteGirl">可愛女孩</option>
-                <option value="Cantonese_KindWoman">善良女聲</option>
-              </optgroup>
-              <optgroup label="普通話男聲" data-lang="Chinese">
-                <option value="Chinese (Mandarin)_Gentleman">溫潤男聲</option>
-                <option value="Chinese (Mandarin)_Male_Announcer">播報男聲</option>
-              </optgroup>
-              <optgroup label="普通話女聲" data-lang="Chinese">
-                <option value="Chinese (Mandarin)_Sweet_Lady">甜美女聲</option>
-                <option value="Chinese (Mandarin)_Warm_Bestie">溫暖閨蜜</option>
-              </optgroup>
-              <optgroup label="English Female" data-lang="English">
-                <option value="English_Graceful_Lady">Graceful Lady</option>
-                <option value="English_Insightful_Speaker">Insightful Speaker</option>
-                <option value="English_radiant_girl">Radiant Girl</option>
-              </optgroup>
-              <optgroup label="English Male" data-lang="English">
-                <option value="English_Persuasive_Man">Persuasive Man</option>
-                <option value="English_Lucky_Robot">Lucky Robot</option>
-              </optgroup>
-            </select>
-          </div>
-          <div class="field">
-            <label>TTS 語言</label>
-            <select id="wizTtsLanguage">
-              <option value="Chinese,Yue">粵語</option>
-              <option value="Chinese">普通話</option>
-              <option value="English">English</option>
-            </select>
-          </div>
-        </div>
-        <button class="wiz-btn primary" id="btnFinalize">完成並加入大廳</button>
+        <button class="wiz-btn primary" id="btnFinalize" data-i18n="wizard.finalize">完成並加入大廳</button>
         <div class="status-line" id="finalStatus"></div>
       </section>
 
       <div class="wizard-actions">
-        <button class="wiz-btn" id="wizPrev">上一步</button>
-        <button class="wiz-btn primary" id="wizNext">下一步</button>
+        <button class="wiz-btn" id="wizPrev" data-i18n="wizard.prev">上一步</button>
+        <span class="busy-hint" id="busyHint" role="status" hidden data-i18n="wizard.busy_hint">處理中，請稍候…</span>
+        <button class="wiz-btn primary" id="wizNext" data-i18n="wizard.next">下一步</button>
       </div>
     </div>
   </div>
 </div>
 
+<div class="image-lightbox" id="imageLightbox">
+  <button type="button" class="image-lightbox-close" id="imageLightboxClose" data-i18n-attr="title:wizard.image_zoom_close" title="關閉">×</button>
+  <img id="imageLightboxImg" src="" alt="">
+</div>
+
 <script>
-const grid = document.getElementById('grid');
+const roster = document.getElementById('roster');
 const fileInput = document.getElementById('fileInput');
 const knowledgeInput = document.getElementById('knowledgeInput');
 
@@ -562,6 +659,69 @@ let userCode = '';
 let userName = '';
 try { userCode = localStorage.getItem('dh_user_code') || ''; } catch(_) {}
 try { userName = localStorage.getItem('dh_user_name') || ''; } catch(_) {}
+
+// ── 帳戶會話（新帳號體系）──
+let SESSION_TOKEN = '';
+let SESSION = null;
+try { SESSION_TOKEN = localStorage.getItem('dh_session_token') || ''; } catch(_) {}
+
+function gotoLogin() {
+  try {
+    localStorage.removeItem('dh_session_token');
+    localStorage.removeItem('dh_session_user');
+  } catch(_) {}
+  location.replace('/login.html?next=' + encodeURIComponent(location.pathname + location.search));
+}
+
+if (!SESSION_TOKEN) gotoLogin();
+
+(async function verifySession() {
+  if (!SESSION_TOKEN) return;
+  try {
+    const r = await fetch('/api/auth/session', { headers: { 'X-Session-Token': SESSION_TOKEN } });
+    const d = await r.json();
+    if (!d.authenticated) { gotoLogin(); return; }
+    SESSION = d;
+    // 高級／管理員帳戶無需再輸邀請碼即可創建角色
+    if (d.features && d.features.create_character) {
+      userName = d.display_name || d.username;
+    }
+    renderSessionChip();
+  } catch(_) {}
+})();
+
+// ── Header session chip ──────────────────────────────────────────
+const sessionChip = document.getElementById('sessionChip');
+
+function renderSessionChip() {
+  const d = SESSION;
+  if (!d) { sessionChip.hidden = true; return; }
+  sessionChip.hidden = false;
+
+  const quota = d.quota_limit === -1
+    ? `<span class="quota-premium">${I18N.t('session.premium')}</span>`
+    : `${I18N.t('session.trial')} <b class="${d.quota_left <= 5 ? 'quota-low' : ''}">${d.quota_left}</b>/${d.quota_limit}`;
+
+  sessionChip.innerHTML =
+    `<span class="who">${escapeHtml(d.display_name || d.username)}</span>` +
+    `<span class="sep">·</span>${quota}` +
+    (d.features && d.features.admin_console
+      ? `<a href="/ops.html">${I18N.t('session.console')}</a>` : '') +
+    `<a href="#" id="sbLogout">${I18N.t('session.logout')}</a>`;
+
+  const lo = document.getElementById('sbLogout');
+  if (lo) lo.onclick = async e => {
+    e.preventDefault();
+    try { await fetch('/api/auth/logout', { method: 'POST', headers: { 'X-Session-Token': SESSION_TOKEN } }); } catch(_) {}
+    gotoLogin();
+  };
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
 
 async function verifyCode(code) {
   const res = await fetch('/api/auth/verify', {
@@ -574,38 +734,14 @@ async function verifyCode(code) {
   return data.username;
 }
 
-function promptLogin() {
-  const code = prompt('請輸入邀請碼：\n（沒有邀請碼也能體驗對話，但不能創建角色）');
-  if (!code) return;
-  verifyCode(code).then(username => {
-    if (!username) { alert('邀請碼無效'); return; }
-    userCode = code;
-    userName = username;
-    localStorage.setItem('dh_user_code', code);
-    localStorage.setItem('dh_user_name', username);
-    loadCharacters();
-  });
-}
-
-function logout() {
-  userCode = '';
-  userName = '';
-  localStorage.removeItem('dh_user_code');
-  localStorage.removeItem('dh_user_name');
-  loadCharacters();
-}
-
 // Video preview memory management: only one playing at a time
-let _hoverCard = null;
 let _hoverVideo = null;
 
 function _hoverIn(card, videoUrl) {
-  // Clean up any existing hover video first
   _hoverOut();
-  _hoverCard = card;
   const media = card.querySelector('.card-media');
+  if (!media || !videoUrl) return;
   const vid = document.createElement('video');
-  vid.className = 'hover-video';
   vid.src = videoUrl;
   vid.loop = true;
   vid.muted = true;
@@ -622,111 +758,291 @@ function _hoverOut() {
     _hoverVideo.remove();
     _hoverVideo = null;
   }
-  _hoverCard = null;
 }
 
-async function loadCharacters() {
-  try {
-    const res = await fetch('/api/characters');
-    const chars = await res.json();
-    grid.innerHTML = '';
+// ── Roster ───────────────────────────────────────────────────────
+let CHARS = [];
 
-    if (chars.length === 0) {
-      grid.innerHTML = '<div class="empty"><div class="empty-inner"><div class="empty-icon">+</div><div class="empty-text">尚無角色</div><div class="empty-hint">點擊 + 按鈕導入 .zip 檔案</div></div></div>';
-    }
+const ARROW_SVG =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="#101012" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M4 12h15M13 6l6 6-6 6"/></svg>';
 
-    chars.forEach(ch => {
-      const card = document.createElement('div');
-      card.className = 'card';
-      card.onclick = () => { location.href = `/?char=${encodeURIComponent(ch.id)}`; };
-      card.addEventListener('mouseenter', () => _hoverIn(card, ch.avatar_idle));
-      card.addEventListener('mouseleave', () => _hoverOut());
+const PLUS_SVG =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="#101012" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">' +
+  '<path d="M12 5v14M5 12h14"/></svg>';
 
-      const media = document.createElement('div');
-      media.className = 'card-media';
-      const img = document.createElement('img');
-      img.src = ch.icon;
-      img.alt = ch.name;
-      img.onerror = () => { img.style.display = 'none'; };
-      media.appendChild(img);
-      const overlay = document.createElement('div');
-      overlay.className = 'gradient-overlay';
-      media.appendChild(overlay);
-      card.appendChild(media);
+// Soft-blurred head-and-shoulders field for the "create your own" card.
+const SILHOUETTE_SVG =
+  '<svg class="silhouette" viewBox="0 0 200 217" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+    '<defs><filter id="soft" x="-30%" y="-30%" width="160%" height="160%">' +
+      '<feGaussianBlur stdDeviation="9"/></filter></defs>' +
+    '<g filter="url(#soft)" fill="#9BA3AC" opacity=".62">' +
+      '<circle cx="100" cy="88" r="42"/>' +
+      '<path d="M100 137c-38 0-66 25-72 60v40h144v-40c-6-35-34-60-72-60z"/>' +
+    '</g>' +
+  '</svg>';
 
-      const body = document.createElement('div');
-      body.className = 'card-body';
-      const nameEl = document.createElement('div');
-      nameEl.className = 'card-name';
-      nameEl.textContent = ch.name;
-      body.appendChild(nameEl);
-      const roleEl = document.createElement('div');
-      roleEl.className = 'card-role';
-      roleEl.textContent = ch.name_en || '歷史人物';
-      body.appendChild(roleEl);
-      card.appendChild(body);
-
-      grid.appendChild(card);
-    });
-
-    // Create card — always visible, prompts for code if needed
-    const imp = document.createElement('div');
-    imp.className = 'card-import';
-    imp.onclick = async () => {
-      if (userCode) {
-        openWizard();
-      } else {
-        const code = prompt('請輸入邀請碼：');
-        if (!code) return;
-        const username = await verifyCode(code);
-        if (!username) { alert('邀請碼無效'); return; }
-        userCode = code;
-        userName = username;
-        localStorage.setItem('dh_user_code', code);
-        localStorage.setItem('dh_user_name', username);
-        loadCharacters();
-        openWizard();
-      }
-    };
-    imp.innerHTML = `
-      <div class="icon-circle">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      </div>
-      <span>創建角色</span>
-      <div class="card-dev-tag">AI 生成流水線</div>`;
-    grid.appendChild(imp);
-
-    // Show logged-in user tag
-    if (userName) {
-      const userTag = document.createElement('div');
-      userTag.className = 'card-import';
-      userTag.style.cssText = 'min-height:auto;padding:16px;cursor:default;opacity:0.6;';
-      userTag.onclick = () => { if (confirm('登出？')) logout(); };
-      userTag.innerHTML = `
-        <span style="font-size:12px;color:#a09070;">👤 ${userName}</span>
-        <div class="card-dev-tag">點擊登出</div>`;
-      grid.appendChild(userTag);
-    }
-
-  } catch(e) {
-    grid.innerHTML = '<div class="loading">無法連接伺服器</div>';
+function showSkeletons(n) {
+  roster.innerHTML = '';
+  for (let i = 0; i < n; i++) {
+    const sk = document.createElement('div');
+    sk.className = 'card-skeleton';
+    sk.innerHTML = '<div class="sk-media"></div><div class="sk-foot"><div class="sk-line"></div><div class="sk-line"></div></div>';
+    roster.appendChild(sk);
   }
 }
 
+function showState(key, isError) {
+  roster.innerHTML = '';
+  const el = document.createElement('div');
+  el.className = 'state' + (isError ? ' error' : '');
+  el.dataset.i18n = key;
+  el.textContent = I18N.t(key);
+  roster.appendChild(el);
+}
+
+function buildCard(ch, index) {
+  const meta = I18N.character(ch, index);
+
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'card';
+  card._ch = ch;
+  card._i = index;
+  card.setAttribute('aria-label', I18N.t('card.aria', { name: meta.name }));
+  card.onclick = () => { location.href = `/?char=${encodeURIComponent(ch.id)}`; };
+  card.addEventListener('mouseenter', () => _hoverIn(card, ch.avatar_idle));
+  card.addEventListener('mouseleave', _hoverOut);
+
+  const media = document.createElement('div');
+  media.className = 'card-media';
+  media.style.setProperty('--tint', meta.tint);
+
+  const img = document.createElement('img');
+  img.src = meta.art;
+  img.alt = '';
+  img.loading = 'lazy';
+  // Fall back to the character's own portrait if a card cutout is missing.
+  img.onerror = () => {
+    if (img.dataset.fellBack || !ch.icon || img.src.endsWith(ch.icon)) { img.remove(); return; }
+    img.dataset.fellBack = '1';
+    img.src = ch.icon;
+  };
+  media.appendChild(img);
+  if (ch.owned) {
+    const badge = document.createElement('span');
+    badge.className = 'card-badge';
+    badge.dataset.i18n = 'card.mine';
+    badge.textContent = I18N.t('card.mine');
+    media.appendChild(badge);
+  }
+  card.appendChild(media);
+
+  const foot = document.createElement('div');
+  foot.className = 'card-foot';
+  foot.innerHTML =
+    `<div class="card-text">` +
+      `<div class="card-name">${escapeHtml(meta.name)}</div>` +
+      `<div class="card-sub">${escapeHtml(meta.sub)}</div>` +
+    `</div>` +
+    `<span class="card-go">${ARROW_SVG}</span>`;
+  card.appendChild(foot);
+
+  return card;
+}
+
+function buildCreateCard() {
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'card-create';
+  card.setAttribute('aria-label', I18N.t('create.name'));
+  card.onclick = async () => {
+    // 高級／管理員帳戶的「全套服務」已含創建角色，不再要求邀請碼
+    if (canCreateWithSession() || userCode) { openWizard(); return; }
+    const code = prompt('請輸入邀請碼：');
+    if (!code) return;
+    const username = await verifyCode(code);
+    if (!username) { alert('邀請碼無效'); return; }
+    userCode = code;
+    userName = username;
+    localStorage.setItem('dh_user_code', code);
+    localStorage.setItem('dh_user_name', username);
+    openWizard();
+  };
+
+  card.innerHTML =
+    `<div class="card-media">${SILHOUETTE_SVG}<div class="qmark" aria-hidden="true">?</div></div>` +
+    `<div class="card-foot">` +
+      `<div class="card-text">` +
+        `<div class="card-name">${escapeHtml(I18N.t('create.name'))}</div>` +
+        `<div class="card-sub">${escapeHtml(I18N.t('create.sub'))}</div>` +
+      `</div>` +
+      `<span class="card-go">${PLUS_SVG}</span>` +
+    `</div>`;
+
+  return card;
+}
+
+function renderRoster() {
+  roster.innerHTML = '';
+  // An account whose whitelist matches nothing would otherwise see a
+  // lone create-card and no explanation.
+  if (!CHARS.length) {
+    const note = document.createElement('div');
+    note.className = 'state';
+    note.dataset.i18n = 'roster.empty';
+    note.textContent = I18N.t('roster.empty');
+    roster.appendChild(note);
+  }
+  CHARS.forEach((ch, i) => roster.appendChild(buildCard(ch, i)));
+  roster.appendChild(buildCreateCard());
+}
+
+// Language changes only swap text — rebuilding would reload every portrait.
+function relabelRoster() {
+  roster.querySelectorAll('.card').forEach(card => {
+    if (!card._ch) return;
+    const meta = I18N.character(card._ch, card._i);
+    card.querySelector('.card-name').textContent = meta.name;
+    card.querySelector('.card-sub').textContent = meta.sub;
+    card.querySelector('.card-media').style.setProperty('--tint', meta.tint);
+    card.setAttribute('aria-label', I18N.t('card.aria', { name: meta.name }));
+  });
+
+  const create = roster.querySelector('.card-create');
+  if (create) {
+    create.setAttribute('aria-label', I18N.t('create.name'));
+    create.querySelector('.card-name').textContent = I18N.t('create.name');
+    create.querySelector('.card-sub').textContent = I18N.t('create.sub');
+  }
+}
+
+async function loadCharacters() {
+  showSkeletons(4);
+  try {
+    const res = await fetch('/api/characters', {
+      headers: SESSION_TOKEN ? { 'X-Session-Token': SESSION_TOKEN } : {},
+    });
+    CHARS = await res.json();
+    renderRoster();
+  } catch (e) {
+    showState('roster.error', true);
+  }
+}
+
+// Both "start chatting" buttons open the first character available.
+function startChatting() {
+  if (CHARS.length) {
+    location.href = `/?char=${encodeURIComponent(CHARS[0].id)}`;
+  } else {
+    roster.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+document.getElementById('btnHeaderStart').onclick = startChatting;
+document.getElementById('btnHeroStart').onclick = startChatting;
+
+// ── Localization ─────────────────────────────────────────────────
+I18N.mountSwitcher(document.getElementById('langSwitch'));
+I18N.apply();
+I18N.onChange(() => {
+  relabelRoster();
+  renderSessionChip();
+});
+
 // ── Creation Wizard ───────────────────────────────────
+// 步骤：0 连接（只有自带 Key 才显示）→ 1 角色设定 → 2 知识库 → 3 角色 Prompt
+//       → 4 形象 → 5 视频 → 6 语音并完成
 const wizardOverlay = document.getElementById('wizardOverlay');
 const wizardPanels = [...document.querySelectorAll('.wizard-panel')];
 const wizardSteps = document.getElementById('wizardSteps');
 let wizardStep = 0;
 let sessionMiniMaxKey = '';
 let keyValidated = false;
-let createState = {
+// 知识库上限（token），以服务端 KNOWLEDGE_TOKEN_BUDGET 为准，智能模式返回时同步
+let knowledgeBudget = 20000;
+
+// 高級／管理員帳戶：後端已按帳戶備好 Key，前端無需手填也拿不到 Key 值
+function canCreateWithSession() {
+  return !!(SESSION && SESSION.features && SESSION.features.create_character);
+}
+function usesServerKey() {
+  return !!(SESSION && SESSION.features && SESSION.features.server_key);
+}
+function isPremium() {
+  return !!(SESSION && (SESSION.role === 'premium' || SESSION.role === 'admin'));
+}
+
+const emptyCreateState = () => ({
   promptJobId: '',
   systemPrompt: '',
   images: [],
   selectedImageId: '',
   videos: null,
-};
+  // 平台生成视频时用的形象图 id；空 = 没有平台生成的视频（或用户上传过自己的）。
+  // 换了形象图之后据此判断视频是不是「旧图生成的」。
+  videoImageId: '',
+  pendingTask: null,
+  lastTask: null,
+});
+let createState = emptyCreateState();
+
+// ── 撤销/恢复历史栈：最后一项永远是「当前值」 ─────────────
+function makeHistory(apply, onChange) {
+  let past = [];
+  let future = [];
+  const notify = () => onChange && onChange();
+  return {
+    push(val) {
+      if (past[past.length - 1] === val) return;
+      past.push(val);
+      future = [];
+      notify();
+    },
+    undo() {
+      if (past.length < 2) return;
+      future.push(past.pop());
+      apply(past[past.length - 1]);
+      notify();
+    },
+    redo() {
+      if (!future.length) return;
+      const val = future.pop();
+      past.push(val);
+      apply(val);
+      notify();
+    },
+    reset() { past = []; future = []; notify(); },
+    get canUndo() { return past.length > 1; },
+    get canRedo() { return future.length > 0; },
+  };
+}
+
+// 角色 Prompt：生成、AI 辅助、手动编辑都记进同一条历史
+const promptHistory = makeHistory(val => {
+  createState.systemPrompt = val;
+  $('wizSystemPrompt').value = val;
+}, () => {
+  $('btnPromptUndo').disabled = !promptHistory.canUndo;
+  $('btnPromptRedo').disabled = !promptHistory.canRedo;
+});
+
+function currentPrompt() {
+  return $('wizSystemPrompt').value.trim() || createState.systemPrompt || '';
+}
+
+function setPromptValue(val) {
+  createState.systemPrompt = val;
+  $('wizSystemPrompt').value = val;
+  if (val) promptHistory.push(val);
+}
+
+// 手动编辑完，一离开输入框就记一个历史点（不是每个按键都记，避免历史栈太乱）
+function recordPromptEdit() {
+  const val = $('wizSystemPrompt').value.trim();
+  if (!val) return;
+  createState.systemPrompt = val;
+  promptHistory.push(val);
+}
 
 for (let i = 0; i < wizardPanels.length; i++) {
   const dot = document.createElement('div');
@@ -743,65 +1059,169 @@ function setStatus(id, text, isError = false) {
   el.classList.toggle('error', !!isError);
 }
 
+// 正在跑的耗时操作（生成 / 上传 / AI 辅助）。非空时整个向导锁住：不能切步骤、
+// 不能关闭、也不能同时启动第二个操作，直到这一步结束——否则用户跳走后结果会
+// 悄悄写进看不见的面板，或者重复扣额度。
+const wizardBusy = new Set();
+function updateWizardBusy() {
+  const busy = wizardBusy.size > 0;
+  document.querySelector('.wizard').classList.toggle('is-busy', busy);
+  document.querySelector('.wizard').classList.toggle('is-queued', !!createState.pendingTask);
+  wizardPanels.forEach(panel => { panel.inert = busy; });
+  $('busyHint').hidden = !busy;
+}
+// 捕获阶段拦截：连键盘触发的点击（Enter/空格）也一起挡住，并且不会走到各按钮自己的 onclick
+wizardOverlay.addEventListener('click', e => {
+  if (createState.pendingTask && e.target.closest('#wizardClose')) return;
+  if (wizardBusy.size && e.target.closest('button, .image-choice, .ack, .seg-btn')) {
+    e.stopPropagation();
+    e.preventDefault();
+  }
+}, true);
+window.addEventListener('beforeunload', e => {
+  if (wizardBusy.size && !window.CreationQueueUI?.canRefresh()) { e.preventDefault(); e.returnValue = ''; }
+});
+
 function setBusy(btn, busy, text) {
   if (!btn) return;
   if (busy) {
     btn.dataset.oldText = btn.textContent;
-    btn.textContent = text || '處理中...';
+    btn.textContent = text || I18N.t('wizard.testing_own');
     btn.disabled = true;
+    wizardBusy.add(btn);
   } else {
     btn.textContent = btn.dataset.oldText || btn.textContent;
     btn.disabled = false;
+    wizardBusy.delete(btn);
   }
+  updateWizardBusy();
 }
 
-function clampKnowledgeInput() {
-  const el = $('wizKnowledge');
-  if (!el) return;
-  if (el.value.length > 6000) el.value = el.value.slice(0, 6000);
-  $('knowledgeCount').textContent = `${el.value.length} / 6000`;
+function errMsg(data, fallback) {
+  return typeof data.detail === 'object' ? JSON.stringify(data.detail) : (data.detail || fallback);
 }
 
-function headersJson() {
-  const h = {
-    'Content-Type': 'application/json',
-    'X-MiniMax-API-Key': sessionMiniMaxKey,
-  };
+// 不带 Content-Type，给 FormData 上传用
+function authHeaders() {
+  const h = {};
+  // 不帶此 header 時後端按帳戶回退到服務端 Key；Key 值不會出現在前端
+  if (sessionMiniMaxKey) h['X-MiniMax-API-Key'] = sessionMiniMaxKey;
   if (userCode) h['X-User-Code'] = userCode;
+  if (SESSION_TOKEN) h['X-Session-Token'] = SESSION_TOKEN;
   return h;
 }
 
-function openWizard() {
-  wizardOverlay.classList.add('open');
-  showWizardStep(0);
+function headersJson() {
+  return { 'Content-Type': 'application/json', ...authHeaders() };
 }
 
-function closeWizard() {
-  wizardOverlay.classList.remove('open');
+async function postJson(url, body) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const res = await fetch(url, { method: 'POST', headers: headersJson(), body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      if (res.status >= 500 && url === '/api/create/finalize' && attempt < 3) throw new Error(errMsg(data, 'Connection interrupted'));
+      setTimeout(() => window.CreationQueueUI?.saveDraft(), 0);
+      return { res, data };
+    } catch (error) {
+      if (url !== '/api/create/finalize' || attempt === 3) throw error;
+      // Finalize is idempotent by job_id; a lost response must not create a second character.
+      await new Promise(resolve => setTimeout(resolve, 500 * 2 ** attempt));
+    }
+  }
+}
+
+// ── 步骤导航 ─────────────────────────────────────────────
+// 平台备好 Key 的高级用户直接从「角色设定」开始，连接检查在后台跑
+function firstStep() {
+  return usesServerKey() ? 1 : 0;
 }
 
 function showWizardStep(step) {
-  wizardStep = Math.max(0, Math.min(step, wizardPanels.length - 1));
+  const first = firstStep();
+  wizardStep = Math.max(first, Math.min(step, wizardPanels.length - 1));
   wizardPanels.forEach((panel, idx) => panel.classList.toggle('active', idx === wizardStep));
-  [...wizardSteps.children].forEach((dot, idx) => dot.classList.toggle('on', idx <= wizardStep));
-  $('wizPrev').style.visibility = wizardStep === 0 ? 'hidden' : 'visible';
+  [...wizardSteps.children].forEach((dot, idx) => {
+    dot.hidden = idx < first;
+    dot.classList.toggle('on', idx <= wizardStep);
+  });
+  wizardSteps.style.setProperty('--steps', wizardPanels.length - first);
+  if (wizardStep === 5) refreshVideoUi();
+  $('wizPrev').style.visibility = wizardStep === first ? 'hidden' : 'visible';
   $('wizNext').style.visibility = wizardStep === wizardPanels.length - 1 ? 'hidden' : 'visible';
+  window.CreationQueueUI?.saveDraft();
+}
+
+async function openWizard() {
+  applyKeyMode();
+  setKnowledgeMode(knowledgeSmart);
+  wizardOverlay.classList.add('open');
+  const restored = await window.CreationQueueUI?.restore();
+  showWizardStep(restored ? wizardStep : firstStep());
+  if (usesServerKey()) backgroundKeyCheck();
+}
+
+// 依帳戶決定第 0 步的形態：平台備好 Key 時只留連結穩定性測試
+function applyKeyMode() {
+  const serverKey = usesServerKey();
+  const field = $('apiKeyField');
+  const note = $('serverKeyNote');
+  const btn = $('btnTestKey');
+  if (field) field.style.display = serverKey ? 'none' : '';
+  if (note) note.style.display = serverKey ? '' : 'none';
+  if (btn) btn.textContent = serverKey ? I18N.t('wizard.test_key_server') : I18N.t('wizard.test_key_own');
+  if (serverKey) {
+    sessionMiniMaxKey = '';
+    const input = $('wizApiKey');
+    if (input) input.value = '';
+    if (!$('btnRetryKey').hidden) return;  // 保留上次后台检查失败的提示
+    setStatus('wizardSubtitle', I18N.t('wizard.subtitle_platform'));
+  }
+}
+
+// 平台 Key 的连接检查只在后台跑一次，失败才提示，不拦用户
+let _bgKeyCheck = null;
+function backgroundKeyCheck() {
+  if (_bgKeyCheck || keyValidated) return _bgKeyCheck;
+  $('btnRetryKey').hidden = true;
+  setStatus('wizardSubtitle', I18N.t('wizard.subtitle_platform'));
+  _bgKeyCheck = (async () => {
+    try {
+      const res = await fetch('/api/create/test-key', { method: 'POST', headers: headersJson() });
+      if (!res.ok) throw new Error(String(res.status));
+      keyValidated = true;
+    } catch (_) {
+      setStatus('wizardSubtitle', I18N.t('wizard.key_bg_failed'), true);
+      $('btnRetryKey').hidden = false;
+    } finally {
+      _bgKeyCheck = null;
+    }
+  })();
+  return _bgKeyCheck;
+}
+$('btnRetryKey').onclick = () => backgroundKeyCheck();
+
+function closeWizard() {
+  window.CreationQueueUI?.saveDraft();
+  wizardOverlay.classList.remove('open');
 }
 
 function requireKey() {
   sessionMiniMaxKey = $('wizApiKey').value.trim();
+  // 平台 Key：连接检查在后台跑，不拦用户
+  if (!sessionMiniMaxKey && usesServerKey()) return true;
   if (!sessionMiniMaxKey) {
-    setStatus('wizardSubtitle', '請先填寫 MiniMax API Key（只保存於本頁面會話）', true);
+    setStatus('wizardSubtitle', I18N.t('wizard.subtitle_fill_key'), true);
     showWizardStep(0);
     return false;
   }
   if (!keyValidated) {
-    setStatus('keyStatus', '請先測試 MiniMax Key，確認可用後再下一步', true);
-    setStatus('wizardSubtitle', 'MiniMax Key 尚未測試通過', true);
+    setStatus('keyStatus', I18N.t('wizard.next_blocked_test_own'), true);
+    setStatus('wizardSubtitle', I18N.t('wizard.subtitle_key_not_tested'), true);
     showWizardStep(0);
     return false;
   }
-  setStatus('wizardSubtitle', 'API Key 已在本頁面會話中就緒，刷新後會丟失');
+  setStatus('wizardSubtitle', I18N.t('wizard.subtitle_key_ready'));
   return true;
 }
 
@@ -812,8 +1232,8 @@ function baseCharacterPayload() {
     role: $('wizRole').value.trim(),
     background: $('wizBackground').value.trim(),
     speaking_style: $('wizSpeaking').value.trim(),
-    knowledge_text: $('wizKnowledge').value.trim().slice(0, 6000),
-    language: 'Chinese,Yue',
+    knowledge_text: $('wizKnowledge').value.trim(),
+    language: $('wizReplyLanguage').value || 'Chinese,Yue',
   };
 }
 
@@ -822,78 +1242,250 @@ async function ensurePrompt(force = false) {
   if (!requireKey()) throw new Error('missing_api_key');
   const payload = baseCharacterPayload();
   if (!payload.name || !payload.background || !payload.speaking_style) {
-    throw new Error('請先填寫角色名稱、背景設定和說話設定');
+    throw new Error(I18N.t('wizard.err.fill_required'));
   }
-  const res = await fetch('/api/create/prompt', {
-    method: 'POST',
-    headers: headersJson(),
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(typeof data.detail === 'object' ? JSON.stringify(data.detail) : (data.detail || 'Prompt 生成失敗'));
+  payload.job_id = createState.promptJobId || '';
+  const { res, data } = await CreationQueueUI.submit('prompt', payload);
+  if (!res.ok) throw new Error(errMsg(data, I18N.t('wizard.err.prompt_failed')));
   createState.promptJobId = data.job_id;
-  createState.systemPrompt = data.system_prompt;
-  $('wizSystemPrompt').value = data.system_prompt;
-  $('wizFinalPrompt').value = data.system_prompt;
+  recordPromptEdit();
+  setPromptValue(data.system_prompt);
   return data.system_prompt;
 }
 
 $('wizardClose').onclick = closeWizard;
-wizardOverlay.addEventListener('click', e => { if (e.target === wizardOverlay) closeWizard(); });
-$('wizPrev').onclick = () => showWizardStep(wizardStep - 1);
-$('wizNext').onclick = async () => {
+wizardOverlay.addEventListener('click', e => { if (e.target === wizardOverlay && !wizardBusy.size) closeWizard(); });
+
+$('wizPrev').onclick = () => {
+  recordPromptEdit();
+  showWizardStep(wizardStep - 1);
+};
+$('wizNext').onclick = () => {
   if (wizardStep === 0 && !requireKey()) return;
-  if (wizardStep === 1 && $('wizSystemPrompt').value.trim()) {
-    createState.systemPrompt = $('wizSystemPrompt').value.trim();
-    $('wizFinalPrompt').value = createState.systemPrompt;
-  }
+  recordPromptEdit();
   showWizardStep(wizardStep + 1);
 };
 
 $('wizApiKey').addEventListener('input', () => {
   keyValidated = false;
-  setStatus('keyStatus', 'Key 已變更，請重新測試');
-  setStatus('wizardSubtitle', 'API Key 只保存在本次頁面會話');
+  setStatus('keyStatus', I18N.t('wizard.key_changed'));
+  setStatus('wizardSubtitle', I18N.t('wizard.subtitle_default'));
 });
 
 $('btnTestKey').onclick = async () => {
   const btn = $('btnTestKey');
   sessionMiniMaxKey = $('wizApiKey').value.trim();
-  if (!sessionMiniMaxKey) {
-    setStatus('keyStatus', '請先填寫 MiniMax API Key', true);
+  const serverKey = !sessionMiniMaxKey && usesServerKey();
+  if (!sessionMiniMaxKey && !serverKey) {
+    setStatus('keyStatus', I18N.t('wizard.key_missing'), true);
     return;
   }
-  setBusy(btn, true, '測試中...');
-  setStatus('keyStatus', '正在用 MiniMax 做一次輕量文本測試...');
+  setBusy(btn, true, I18N.t('wizard.testing_ellipsis'));
+  setStatus('keyStatus', serverKey ? I18N.t('wizard.testing_server') : I18N.t('wizard.testing_own'));
   try {
     const res = await fetch('/api/create/test-key', { method: 'POST', headers: headersJson() });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(typeof data.detail === 'object' ? JSON.stringify(data.detail) : (data.detail || 'MiniMax Key 測試失敗'));
+    if (!res.ok) throw new Error(errMsg(data, I18N.t('wizard.err.connection_failed')));
     keyValidated = true;
-    setStatus('keyStatus', `測試通過，延遲 ${data.latency_ms}ms`);
-    setStatus('wizardSubtitle', 'API Key 已測試通過，刷新後會丟失');
+    setStatus('keyStatus', I18N.t('wizard.test_ok', { ms: data.latency_ms }));
+    setStatus('wizardSubtitle', data.server_key ? I18N.t('wizard.subtitle_platform') : I18N.t('wizard.subtitle_key_tested'));
   } catch (e) {
     keyValidated = false;
     setStatus('keyStatus', e.message, true);
-    setStatus('wizardSubtitle', 'MiniMax Key 測試未通過', true);
+    setStatus('wizardSubtitle', I18N.t('wizard.subtitle_key_failed'), true);
   } finally {
     setBusy(btn, false);
   }
 };
 
+// ── 输入框右下角的 AI 辅助 ────────────────────────────────
+// 结果直接写回该输入框，不再显示在下面让用户自己复制粘贴
+const SPARK_SVG =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">' +
+  '<path d="M11 2.5l1.9 5.6 5.6 1.9-5.6 1.9L11 17.5l-1.9-5.6L3.5 10l5.6-1.9z"/>' +
+  '<path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>';
+const ASSIST_FIELDS = {
+  wizName: 'name',
+  wizNameEn: 'name_en',
+  wizRole: 'role',
+  wizBackground: 'background',
+  wizSpeaking: 'speaking_style',
+  wizKnowledgeRequest: 'knowledge_request',
+  wizImagePrompt: 'image_prompt',
+  wizSystemPrompt: 'system_prompt',
+};
+const SHORT_ASSIST_FIELDS = new Set(['name', 'name_en', 'role']);
+let _openAssistMenu = null;
+
+function closeAssistMenu() {
+  if (_openAssistMenu) _openAssistMenu.hidden = true;
+  _openAssistMenu = null;
+}
+document.addEventListener('click', closeAssistMenu);
+
+function assistContext() {
+  const ctx = {};
+  for (const [id, field] of Object.entries(ASSIST_FIELDS)) ctx[field] = $(id).value.trim();
+  return ctx;
+}
+
+function attachAssist(el) {
+  const field = ASSIST_FIELDS[el.id];
+  const isPrompt = el.id === 'wizSystemPrompt';
+  const wrap = document.createElement('div');
+  wrap.className = 'assist-wrap';
+  el.parentNode.insertBefore(wrap, el);
+  wrap.appendChild(el);
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'assist-btn';
+  btn.innerHTML = SPARK_SVG;
+  btn.setAttribute('data-i18n-attr', 'title:wizard.assist.title,aria-label:wizard.assist.title');
+  btn.title = I18N.t('wizard.assist.title');
+  btn.setAttribute('aria-label', btn.title);
+  wrap.appendChild(btn);
+
+  const actions = SHORT_ASSIST_FIELDS.has(field) ? ['write', 'polish'] : ['write', 'polish', 'expand', 'shorten'];
+  const item = (action, key) =>
+    `<button type="button" class="item" data-action="${action}" data-i18n="${key}">${escapeHtml(I18N.t(key))}</button>`;
+  const menu = document.createElement('div');
+  menu.className = 'assist-menu';
+  menu.hidden = true;
+  menu.innerHTML =
+    actions.map(a => item(a, `wizard.assist.${a}`)).join('') +
+    `<div class="assist-custom"><input type="text" data-i18n-attr="placeholder:wizard.assist.custom_placeholder" placeholder="${escapeHtml(I18N.t('wizard.assist.custom_placeholder'))}">` +
+    `<button type="button" class="wiz-btn" data-action="custom" data-i18n="wizard.assist.run">${escapeHtml(I18N.t('wizard.assist.run'))}</button></div>` +
+    item('undo', 'wizard.assist.undo') +
+    '<div class="assist-error" hidden></div>';
+  wrap.appendChild(menu);
+
+  const customInput = menu.querySelector('.assist-custom input');
+  const errorEl = menu.querySelector('.assist-error');
+  const undoBtn = menu.querySelector('[data-action="undo"]');
+  // 普通字段：每次 AI 改写前的值；角色 Prompt 走 promptHistory
+  const undoStack = [];
+  const refreshUndo = () => { undoBtn.disabled = isPrompt ? !promptHistory.canUndo : !undoStack.length; };
+
+  btn.onclick = e => {
+    e.stopPropagation();
+    const willOpen = menu.hidden;
+    closeAssistMenu();
+    if (!willOpen) return;
+    errorEl.hidden = true;
+    refreshUndo();
+    menu.hidden = false;
+    _openAssistMenu = menu;
+  };
+  menu.addEventListener('click', e => e.stopPropagation());
+  customInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); run('custom'); }
+  });
+  menu.querySelectorAll('[data-action]').forEach(b => {
+    b.onclick = () => {
+      if (b.dataset.action !== 'undo') { run(b.dataset.action); return; }
+      if (isPrompt) promptHistory.undo();
+      else if (undoStack.length) { el.value = undoStack.pop(); el.dispatchEvent(new Event('input')); }
+      refreshUndo();
+    };
+  });
+
+  async function run(action) {
+    if (wizardBusy.size || !requireKey()) return;
+    closeAssistMenu();
+    btn.classList.add('busy');
+    btn.disabled = true;
+    wizardBusy.add(btn);
+    updateWizardBusy();
+    try {
+      const { res, data } = await postJson('/api/create/field-assist', {
+        field,
+        action,
+        value: el.value,
+        instruction: action === 'custom' ? customInput.value.trim() : '',
+        context: assistContext(),
+        language: $('wizReplyLanguage').value || '',
+      });
+      if (!res.ok) throw new Error(errMsg(data, I18N.t('wizard.assist.failed')));
+      if (isPrompt) {
+        recordPromptEdit();
+        setPromptValue(data.text);
+      } else {
+        undoStack.push(el.value);
+        el.value = data.text;
+        el.dispatchEvent(new Event('input'));
+      }
+      if (action === 'custom') customInput.value = '';
+    } catch (e) {
+      errorEl.textContent = e.message;
+      errorEl.hidden = false;
+      refreshUndo();
+      menu.hidden = false;
+      _openAssistMenu = menu;
+    } finally {
+      btn.classList.remove('busy');
+      btn.disabled = false;
+      wizardBusy.delete(btn);
+      updateWizardBusy();
+    }
+  }
+}
+Object.keys(ASSIST_FIELDS).forEach(id => attachAssist($(id)));
+
+// ── 角色 Prompt ──────────────────────────────────────────
 $('btnBuildPrompt').onclick = async () => {
   const btn = $('btnBuildPrompt');
-  setBusy(btn, true, '潤色中...');
-  setStatus('promptStatus', '正在調用 MiniMax 優化角色提示詞...');
+  setBusy(btn, true, I18N.t('wizard.polishing_ellipsis'));
+  setStatus('promptStatus', I18N.t('wizard.building_prompt'));
   try {
     await ensurePrompt(true);
-    setStatus('promptStatus', '角色 Prompt 已生成，可在最後一步微調。');
+    setStatus('promptStatus', I18N.t('wizard.prompt_ready'));
   } catch (e) {
     setStatus('promptStatus', e.message, true);
   } finally {
     setBusy(btn, false);
   }
 };
+$('btnPromptUndo').onclick = () => promptHistory.undo();
+$('btnPromptRedo').onclick = () => promptHistory.redo();
+$('wizSystemPrompt').addEventListener('blur', recordPromptEdit);
+
+// ── 知识库：普通模式 / 智能模式 ─────────────────────────────
+// 与 knowledge_agent.estimate_tokens 同一套估算：中日韩字符每个算 1，其余每 4 个字符算 1
+const CJK_RE = /[぀-ヿ㐀-䶿一-鿿가-힯豈-﫿＀-￯]/g;
+function estimateTokens(text) {
+  if (!text) return 0;
+  const cjk = (text.match(CJK_RE) || []).length;
+  return cjk + Math.floor((text.length - cjk + 3) / 4);
+}
+
+function updateKnowledgeCount() {
+  const tokens = estimateTokens($('wizKnowledge').value);
+  const over = tokens > knowledgeBudget;
+  setStatus('knowledgeCount',
+    I18N.t('wizard.knowledge_tokens', { tokens, budget: knowledgeBudget }) +
+    (over ? ' · ' + I18N.t('wizard.knowledge_over_budget', { budget: knowledgeBudget }) : ''),
+    over);
+}
+$('wizKnowledge').addEventListener('input', updateKnowledgeCount);
+updateKnowledgeCount();
+
+let knowledgeSmart = false;
+function setKnowledgeMode(smart) {
+  // 智能模式只开放给高级用户
+  knowledgeSmart = smart && isPremium();
+  const sw = $('knowledgeModeSwitch');
+  sw.disabled = !isPremium();
+  sw.setAttribute('aria-checked', String(knowledgeSmart));
+  sw.closest('.mode-row').classList.toggle('smart', knowledgeSmart);
+  $('knowledgeNormal').hidden = knowledgeSmart;
+  $('knowledgeSmart').hidden = !knowledgeSmart;
+  $('knowledgeModeHint').textContent =
+    I18N.t(knowledgeSmart ? 'wizard.knowledge_mode_hint_smart' : 'wizard.knowledge_mode_hint_normal') +
+    (isPremium() ? '' : ' ' + I18N.t('wizard.knowledge_smart_premium_only'));
+}
+$('knowledgeModeSwitch').onclick = () => setKnowledgeMode(!knowledgeSmart);
+setKnowledgeMode(false);
 
 $('btnKnowledgeUpload').onclick = () => knowledgeInput.click();
 knowledgeInput.onchange = async () => {
@@ -901,16 +1493,14 @@ knowledgeInput.onchange = async () => {
   if (!file) return;
   const form = new FormData();
   form.append('file', file);
-  setStatus('knowledgeStatus', '正在提取文件文本...');
+  setStatus('knowledgeStatus', I18N.t('wizard.extracting'));
   try {
-    const h = {};
-    if (userCode) h['X-User-Code'] = userCode;
-    const res = await fetch('/api/create/knowledge', { method: 'POST', body: form, headers: h });
-    const data = await res.json();
-    if (!res.ok) throw new Error(typeof data.detail === 'object' ? JSON.stringify(data.detail) : (data.detail || '知識庫提取失敗'));
+    const res = await fetch('/api/create/knowledge', { method: 'POST', body: form, headers: authHeaders() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(errMsg(data, I18N.t('wizard.err.knowledge_extract_failed')));
     $('wizKnowledge').value = data.text;
-    clampKnowledgeInput();
-    setStatus('knowledgeStatus', `已提取 ${data.chars} 字${data.truncated ? '（已截斷）' : ''}`);
+    updateKnowledgeCount();
+    setStatus('knowledgeStatus', I18N.t('wizard.extracted', { tokens: data.tokens, truncated: data.truncated ? I18N.t('wizard.truncated_suffix') : '' }));
   } catch (e) {
     setStatus('knowledgeStatus', e.message, true);
   } finally {
@@ -918,27 +1508,19 @@ knowledgeInput.onchange = async () => {
   }
 };
 
-$('wizKnowledge').addEventListener('input', clampKnowledgeInput);
-clampKnowledgeInput();
-
 $('btnKnowledgeSearch').onclick = async () => {
   const btn = $('btnKnowledgeSearch');
   if (!requireKey()) return;
-  setBusy(btn, true, '搜索中...');
-  setStatus('knowledgeStatus', '正在 Web Search 並整理為 6000 字以內知識庫...');
+  setBusy(btn, true, I18N.t('wizard.searching_ellipsis'));
+  setStatus('knowledgeStatus', I18N.t('wizard.searching'));
   try {
     const payload = baseCharacterPayload();
     payload.query = $('wizSearchQuery').value.trim();
-    const res = await fetch('/api/create/knowledge/search', {
-      method: 'POST',
-      headers: headersJson(),
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(typeof data.detail === 'object' ? JSON.stringify(data.detail) : (data.detail || 'Web Search 生成失敗'));
+    const { res, data } = await postJson('/api/create/knowledge/search', payload);
+    if (!res.ok) throw new Error(errMsg(data, I18N.t('wizard.err.websearch_failed')));
     $('wizKnowledge').value = data.text || '';
-    clampKnowledgeInput();
-    setStatus('knowledgeStatus', `已根據「${data.query}」生成知識庫，來源 ${data.sources?.length || 0} 條`);
+    updateKnowledgeCount();
+    setStatus('knowledgeStatus', I18N.t('wizard.knowledge_ready', { query: data.query, count: data.sources?.length || 0 }));
   } catch (e) {
     setStatus('knowledgeStatus', e.message, true);
   } finally {
@@ -946,61 +1528,348 @@ $('btnKnowledgeSearch').onclick = async () => {
   }
 };
 
+$('btnKnowledgeDownload').onclick = () => {
+  const text = $('wizKnowledge').value;
+  if (!text.trim()) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+  a.download = `${($('wizName').value.trim() || 'knowledge').replace(/[\\/:*?"<>|]+/g, '_')}-knowledge.md`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+// 智能模式的参考文件
+const SMART_MAX_FILES = 10;
+const SMART_MAX_FILE_BYTES = 10 * 1024 * 1024;
+let smartFiles = [];
+function renderSmartFiles() {
+  const list = $('smartFileList');
+  list.innerHTML = '';
+  smartFiles.forEach((f, i) => {
+    const li = document.createElement('li');
+    li.innerHTML =
+      `<span>${escapeHtml(f.name)}</span>` +
+      `<button type="button" class="link-btn" data-i18n="wizard.knowledge_remove_file">${escapeHtml(I18N.t('wizard.knowledge_remove_file'))}</button>`;
+    li.querySelector('button').onclick = () => { smartFiles.splice(i, 1); renderSmartFiles(); };
+    list.appendChild(li);
+  });
+}
+$('btnSmartAddFiles').onclick = () => $('smartFileInput').click();
+$('smartFileInput').onchange = () => {
+  for (const f of $('smartFileInput').files) {
+    if (smartFiles.length >= SMART_MAX_FILES) break;
+    if (f.size > SMART_MAX_FILE_BYTES) {
+      setStatus('knowledgeStatus', I18N.t('wizard.err.file_too_large', { name: f.name, mb: 10 }), true);
+      continue;
+    }
+    smartFiles.push(f);
+  }
+  $('smartFileInput').value = '';
+  renderSmartFiles();
+};
+
+// 智能知识库 Agent：后台跑，前端每 2 秒拉一次进度
+const AGENT_ICONS = { running: '◌', done: '✓', failed: '✕' };
+let _agentPoll = null;
+let _agentSteps = [];
+let _agentSuggestions = [];
+
+function renderAgentSteps(steps) {
+  _agentSteps = steps;
+  $('agentSteps').innerHTML = steps.map(s => {
+    const text = I18N.t('wizard.agent.' + s.code, {
+      name: s.name || '', url: s.url || '', query: s.query || '', i: s.i ?? '', n: s.n ?? '',
+    });
+    const err = s.state === 'failed' && s.error ? ` — ${s.error}` : '';
+    return `<li class="${s.state}"><span class="ico">${AGENT_ICONS[s.state] || ''}</span><span>${escapeHtml(text + err)}</span></li>`;
+  }).join('');
+}
+
+function renderAgentSuggestions(list) {
+  _agentSuggestions = list;
+  $('agentSuggestList').innerHTML = list.map((s, i) =>
+    `<label><input type="checkbox" value="${i}" checked> <span>${escapeHtml(s)}</span></label>`).join('');
+  $('agentSuggest').hidden = !list.length;
+}
+
+$('btnAgentContinue').onclick = () => {
+  const chosen = [...$('agentSuggestList').querySelectorAll('input:checked')].map(c => _agentSuggestions[+c.value]);
+  if (chosen.length) startKnowledgeAgent(chosen);
+};
+
+async function startKnowledgeAgent(directions = []) {
+  if (!requireKey()) return;
+  const urls = $('wizKnowledgeUrls').value.split(/\s+/).map(s => s.trim()).filter(Boolean);
+  if (urls.length > 10) {
+    setStatus('knowledgeStatus', I18N.t('wizard.err.too_many_urls', { max: 10 }), true);
+    return;
+  }
+  const form = new FormData();
+  form.append('request', $('wizKnowledgeRequest').value.trim());
+  form.append('urls', JSON.stringify(urls));
+  form.append('directions', JSON.stringify(directions));
+  form.append('name', $('wizName').value.trim());
+  form.append('role', $('wizRole').value.trim());
+  form.append('background', $('wizBackground').value.trim());
+  form.append('language', $('wizReplyLanguage').value || '');
+  smartFiles.forEach(f => form.append('files', f));
+
+  const btn = $('btnKnowledgeAgent');
+  setBusy(btn, true, I18N.t('wizard.knowledge_agent_running'));
+  $('agentSuggest').hidden = true;
+  renderAgentSteps([]);
+  setStatus('knowledgeStatus', '');
+  try {
+    const res = await fetch('/api/create/knowledge/agent', { method: 'POST', headers: authHeaders(), body: form });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(errMsg(data, I18N.t('wizard.knowledge_agent_failed', { error: res.status })));
+    knowledgeBudget = data.budget || knowledgeBudget;
+    pollKnowledgeAgent(data.task_id);
+  } catch (e) {
+    setBusy(btn, false);
+    setStatus('knowledgeStatus', e.message, true);
+  }
+}
+$('btnKnowledgeAgent').onclick = () => startKnowledgeAgent();
+
+function pollKnowledgeAgent(taskId) {
+  clearTimeout(_agentPoll);
+  const finish = () => setBusy($('btnKnowledgeAgent'), false);
+  const tick = async () => {
+    let status;
+    try {
+      const res = await fetch(`/api/create/knowledge/agent/${taskId}`, { headers: authHeaders() });
+      status = await res.json().catch(() => ({}));
+      if (res.status === 404) {
+        finish();
+        setStatus('knowledgeStatus', I18N.t('wizard.knowledge_agent_failed', { error: errMsg(status, '404') }), true);
+        return;
+      }
+      if (!res.ok) throw new Error(String(res.status));
+    } catch (_) {
+      _agentPoll = setTimeout(tick, 4000);  // 网络抖动：稍后再拉
+      return;
+    }
+    knowledgeBudget = status.budget || knowledgeBudget;
+    renderAgentSteps(status.steps || []);
+    if (status.state === 'running') {
+      _agentPoll = setTimeout(tick, 2000);
+      return;
+    }
+    finish();
+    if (status.state === 'needs_input') {
+      renderAgentSuggestions(status.suggestions || []);
+    } else if (status.state === 'done') {
+      $('wizKnowledge').value = status.text || '';
+      updateKnowledgeCount();
+      setStatus('knowledgeStatus', I18N.t('wizard.knowledge_agent_done', {
+        tokens: status.tokens,
+        count: (status.sources || []).length,
+        truncated: status.truncated ? I18N.t('wizard.knowledge_agent_truncated') : '',
+      }));
+    } else {
+      setStatus('knowledgeStatus', I18N.t('wizard.knowledge_agent_failed', { error: status.error || '' }), true);
+    }
+  };
+  tick();
+}
+
+// ── 形象：平台生成 | 上传我的图 ──────────────────────────
+function bindSeg(segId, onChange) {
+  const seg = $(segId);
+  seg.querySelectorAll('.seg-btn').forEach(b => {
+    b.onclick = () => {
+      seg.querySelectorAll('.seg-btn').forEach(x => x.classList.toggle('on', x === b));
+      onChange(b.dataset.value);
+    };
+  });
+}
+bindSeg('imageSourceSeg', v => {
+  $('imageGenerate').hidden = v !== 'generate';
+  $('imageUpload').hidden = v !== 'upload';
+});
+bindSeg('videoSourceSeg', v => {
+  $('videoGenerate').hidden = v !== 'generate';
+  $('videoUpload').hidden = v !== 'upload';
+});
+
+async function copyText(text, statusId) {
+  if (!text.trim()) return;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (_) {
+    // 非 https（例如用局域网 IP 打开）时没有 clipboard API，退回旧办法
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (!ok) { setStatus(statusId, I18N.t('wizard.copy_failed'), true); return; }
+  }
+  setStatus(statusId, I18N.t('wizard.copied'));
+}
+$('btnCopyImagePrompt').onclick = () => copyText($('wizImagePrompt').value, 'imageStatus');
+$('btnCopyExternalPrompt').onclick = () => copyText($('wizExternalPrompt').value, 'imageStatus');
+
+async function requestImagePrompt(target) {
+  const payload = baseCharacterPayload();
+  payload.system_prompt = currentPrompt();
+  payload.target = target;
+  const { res, data } = await postJson('/api/create/image-prompt', payload);
+  if (!res.ok) throw new Error(errMsg(data, I18N.t('wizard.err.image_prompt_failed')));
+  return data.prompt || '';
+}
+
 $('btnBuildImagePrompt').onclick = async () => {
   const btn = $('btnBuildImagePrompt');
   if (!requireKey()) return;
-  setBusy(btn, true, '生成中...');
-  setStatus('imageStatus', '正在根據角色內容生成圖像 Prompt...');
+  setBusy(btn, true, I18N.t('wizard.generating_ellipsis'));
+  setStatus('imageStatus', I18N.t('wizard.building_image_prompt'));
   try {
-    const payload = baseCharacterPayload();
-    payload.system_prompt = $('wizSystemPrompt').value.trim() || createState.systemPrompt || '';
-    const res = await fetch('/api/create/image-prompt', {
-      method: 'POST',
-      headers: headersJson(),
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(typeof data.detail === 'object' ? JSON.stringify(data.detail) : (data.detail || '圖像 Prompt 生成失敗'));
-    $('wizImagePrompt').value = data.prompt || '';
-    setStatus('imageStatus', '圖像 Prompt 已生成並填入，可直接生成候選圖。');
+    $('wizImagePrompt').value = await requestImagePrompt('minimax');
+    setStatus('imageStatus', I18N.t('wizard.image_prompt_ready'));
   } catch (e) {
     setStatus('imageStatus', e.message, true);
   } finally {
     setBusy(btn, false);
   }
 };
+
+$('btnExternalPrompt').onclick = async () => {
+  const btn = $('btnExternalPrompt');
+  if (!requireKey()) return;
+  setBusy(btn, true, I18N.t('wizard.generating_ellipsis'));
+  try {
+    $('wizExternalPrompt').value = await requestImagePrompt('external_en');
+    $('externalPromptBox').hidden = false;
+    setStatus('imageStatus', '');
+  } catch (e) {
+    setStatus('imageStatus', e.message, true);
+  } finally {
+    setBusy(btn, false);
+  }
+};
+
+// 一次图片生成（不含忙碌状态管理，由调用方包裹）
+async function doGenerateImages() {
+  setStatus('imageStatus', I18N.t('wizard.generating_images'));
+  if ($('wizSystemPrompt').value.trim()) recordPromptEdit();
+  else await ensurePrompt(true);
+  const imagePrompt = $('wizImagePrompt').value.trim();
+  if (!imagePrompt) throw new Error(I18N.t('wizard.err.fill_image_desc'));
+  const { res, data } = await CreationQueueUI.submit('images', {
+    prompt: imagePrompt,
+    reference_description: `${$('wizName').value.trim()} ${$('wizRole').value.trim()}`.trim(),
+    count: 4,
+    job_id: createState.promptJobId || '',
+  });
+  if (!res.ok) throw new Error(errMsg(data, I18N.t('wizard.err.image_gen_failed')));
+  createState.promptJobId = data.job_id;
+  createState.images = data.images || [];
+  _imagesVersion = Date.now();
+  // 每批生成图的 id 都是新的，上一批选中的图不在了就重新选第一张
+  if (!createState.images.some(img => img.id === createState.selectedImageId)) createState.selectedImageId = '';
+  renderImageChoices();
+  setStatus('imageStatus', I18N.t('wizard.images_ready', { count: createState.images.length }));
+}
 
 $('btnGenerateImages').onclick = async () => {
   const btn = $('btnGenerateImages');
   if (!requireKey()) return;
-  setBusy(btn, true, '生成中...');
-  setStatus('imageStatus', '正在準備 Prompt 並生成候選圖...');
+  setBusy(btn, true, I18N.t('wizard.generating_ellipsis'));
   try {
-    if ($('wizSystemPrompt').value.trim()) {
-      createState.systemPrompt = $('wizSystemPrompt').value.trim();
-      $('wizFinalPrompt').value = createState.systemPrompt;
-    } else {
-      await ensurePrompt(true);
-    }
-    const imagePrompt = $('wizImagePrompt').value.trim();
-    if (!imagePrompt) throw new Error('請先填寫形象描述');
-    const res = await fetch('/api/create/images', {
-      method: 'POST',
-      headers: headersJson(),
-      body: JSON.stringify({
-        prompt: imagePrompt,
-        reference_description: `${$('wizName').value.trim()} ${$('wizRole').value.trim()}`.trim(),
-        count: 4,
-        job_id: createState.promptJobId || '',
-      }),
+    await doGenerateImages();
+  } catch (e) {
+    setStatus('imageStatus', e.message, true);
+  } finally {
+    setBusy(btn, false);
+  }
+  refreshRegenUi();
+};
+
+// 对生成的图不满意：把反馈交给 AI 改写图像 Prompt，然后直接重新生成
+$('btnImageFeedback').onclick = async () => {
+  const btn = $('btnImageFeedback');
+  const feedback = $('wizImageFeedback').value.trim();
+  if (!feedback) { setStatus('imageStatus', I18N.t('wizard.image_feedback_empty'), true); return; }
+  if (!requireKey()) return;
+  setBusy(btn, true, I18N.t('wizard.generating_ellipsis'));
+  try {
+    setStatus('imageStatus', I18N.t('wizard.image_feedback_rewriting'));
+    const { res, data } = await postJson('/api/create/field-assist', {
+      field: 'image_prompt',
+      action: 'custom',
+      value: $('wizImagePrompt').value,
+      instruction: feedback,
+      context: assistContext(),
+      language: $('wizReplyLanguage').value || '',
     });
+    if (!res.ok) throw new Error(errMsg(data, I18N.t('wizard.assist.failed')));
+    $('wizImagePrompt').value = data.text;
+    $('wizImageFeedback').value = '';
+    await doGenerateImages();
+  } catch (e) {
+    setStatus('imageStatus', e.message, true);
+  } finally {
+    setBusy(btn, false);
+  }
+  refreshRegenUi();
+};
+
+// 生成过之后，按钮改成「重新生成」，并出现反馈框；视频那边同理
+function setLabel(btn, key) {
+  if (btn.disabled) return;  // 忙碌中按钮显示的是「生成中…」，结束后会再刷新一次
+  btn.dataset.i18n = key;
+  btn.textContent = I18N.t(key);
+}
+function refreshRegenUi() {
+  const generated = createState.images.some(img => img.source === 'minimax');
+  setLabel($('btnGenerateImages'), generated ? 'wizard.regen_images' : 'wizard.generate_images');
+  $('imageFeedbackBox').hidden = !generated;
+  refreshVideoUi();
+}
+
+// 重新生成的候选图沿用同样的文件名，换一个版本号避免浏览器显示旧图
+let _imagesVersion = Date.now();
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+
+$('btnUploadImage').onclick = () => {
+  if (!$('imageRightsAck').checked) {
+    setStatus('imageStatus', I18N.t('wizard.rights_ack_required'), true);
+    return;
+  }
+  $('imageUploadInput').click();
+};
+$('imageUploadInput').onchange = async () => {
+  const input = $('imageUploadInput');
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  if (file.size > MAX_IMAGE_BYTES) {
+    setStatus('imageStatus', I18N.t('wizard.err.file_too_large', { name: file.name, mb: 10 }), true);
+    return;
+  }
+  const form = new FormData();
+  form.append('file', file);
+  form.append('job_id', createState.promptJobId || '');
+  form.append('rights_ack', 'true');
+  const btn = $('btnUploadImage');
+  setBusy(btn, true, I18N.t('wizard.uploading'));
+  setStatus('imageStatus', I18N.t('wizard.uploading'));
+  try {
+    const res = await fetch('/api/create/images/upload', { method: 'POST', headers: authHeaders(), body: form });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(typeof data.detail === 'object' ? JSON.stringify(data.detail) : (data.detail || '圖片生成失敗'));
+    if (!res.ok) throw new Error(errMsg(data, I18N.t('wizard.err.upload_failed')));
     createState.promptJobId = data.job_id;
     createState.images = data.images || [];
+    _imagesVersion = Date.now();
+    createState.selectedImageId = data.image.id;
     renderImageChoices();
-    setStatus('imageStatus', `已生成 ${createState.images.length} 張候選圖，請選一張。`);
-    showWizardStep(4);
+    setStatus('imageStatus', I18N.t('wizard.image_uploaded'));
   } catch (e) {
     setStatus('imageStatus', e.message, true);
   } finally {
@@ -1008,88 +1877,213 @@ $('btnGenerateImages').onclick = async () => {
   }
 };
 
+function openImageLightbox(url) {
+  $('imageLightboxImg').src = url;
+  $('imageLightbox').classList.add('open');
+}
+function closeImageLightbox() {
+  $('imageLightbox').classList.remove('open');
+  $('imageLightboxImg').src = '';
+}
+$('imageLightboxClose').onclick = closeImageLightbox;
+$('imageLightbox').addEventListener('click', e => { if (e.target === $('imageLightbox')) closeImageLightbox(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeImageLightbox(); });
+
 function renderImageChoices() {
   const box = $('imageChoices');
   box.innerHTML = '';
+  if (!createState.selectedImageId && createState.images[0]) {
+    createState.selectedImageId = createState.images[0].id;
+  }
   createState.images.forEach(img => {
     const item = document.createElement('div');
     item.className = 'image-choice' + (img.id === createState.selectedImageId ? ' selected' : '');
-    item.innerHTML = `<img src="${img.url}" alt="候選角色圖">`;
+    const altText = escapeHtml(I18N.t('wizard.candidate_image_alt'));
+    item.innerHTML =
+      `<img src="${img.url}?v=${_imagesVersion}" alt="${altText}">` +
+      `<button type="button" class="image-zoom-btn" data-i18n-attr="title:wizard.image_zoom_hint" title="${escapeHtml(I18N.t('wizard.image_zoom_hint'))}" aria-label="${altText}">` +
+      `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>` +
+      `</button>`;
     item.onclick = () => {
       createState.selectedImageId = img.id;
       renderImageChoices();
     };
+    item.querySelector('.image-zoom-btn').onclick = e => {
+      e.stopPropagation();
+      openImageLightbox(`${img.url}?v=${_imagesVersion}`);
+    };
     box.appendChild(item);
   });
-  if (!createState.selectedImageId && createState.images[0]) {
-    createState.selectedImageId = createState.images[0].id;
-    renderImageChoices();
-  }
+  refreshRegenUi();
 }
 
-$('btnGenerateVideos').onclick = async () => {
-  const btn = $('btnGenerateVideos');
+// ── 视频：平台生成 | 上传我的 idle + talk ─────────────────
+function renderVideoPreview() {
+  const v = createState.videos || {};
+  const bust = Date.now();
+  $('videoPreview').innerHTML = ['idle', 'talk']
+    .filter(k => v[k])
+    .map(k => `<div class="vid"><video src="${v[k]}?t=${bust}" autoplay muted loop playsinline></video><span class="vid-tag">${k}</span></div>`)
+    .join('');
+}
+
+// 平台生成的视频是用某一张形象图做首帧的；之后换了形象图（或整批重新生成图片），
+// 视频里的人就和新形象对不上了，需要提示并要求重新生成
+function videosStale() {
+  return !!createState.videoImageId && createState.videoImageId !== createState.selectedImageId;
+}
+
+function refreshVideoUi() {
+  const platform = !!createState.videoImageId;
+  const stale = videosStale();
+  setLabel($('btnGenerateVideos'), platform ? 'wizard.regen_videos_both' : 'wizard.generate_videos');
+  // 只重做一段的前提是形象图没换，否则 idle 和 talk 里的人会对不上
+  $('btnRegenIdle').hidden = $('btnRegenTalk').hidden = !platform || stale;
+  $('videoRegenNote').hidden = !platform;
+  const status = $('videoStatus');
+  if (stale) setStatus('videoStatus', I18N.t('wizard.video_stale'), false), status.classList.add('warn');
+  else if (status.classList.contains('warn')) { setStatus('videoStatus', ''); status.classList.remove('warn'); }
+}
+
+// which: both | idle | talk。feedback 是用户对视频的要求，每次生成都会带上
+async function generateVideos(btn, which) {
   if (!requireKey()) return;
   if (!createState.selectedImageId) {
-    setStatus('videoStatus', '請先選擇一張候選圖', true);
+    setStatus('videoStatus', I18N.t('wizard.select_image_first'), true);
     return;
   }
-  setBusy(btn, true, '視頻生成中...');
-  setStatus('videoStatus', '正在生成 idle/talk 視頻，這一步可能需要數分鐘...');
+  $('videoStatus').classList.remove('warn');
+  setBusy(btn, true, I18N.t('wizard.video_generating_ellipsis'));
+  setStatus('videoStatus', I18N.t(which === 'both' ? 'wizard.generating_videos' : 'wizard.generating_video_one', { kind: which }));
   try {
-    const res = await fetch('/api/create/videos', {
-      method: 'POST',
-      headers: headersJson(),
-      body: JSON.stringify({
-        job_id: createState.promptJobId,
-        image_id: createState.selectedImageId,
-        character_name: $('wizName').value.trim(),
-        image_prompt: $('wizImagePrompt').value.trim(),
-      }),
+    const { res, data } = await CreationQueueUI.submit('videos', {
+      job_id: createState.promptJobId,
+      image_id: createState.selectedImageId,
+      character_name: $('wizName').value.trim(),
+      image_prompt: $('wizImagePrompt').value.trim(),
+      feedback: $('wizVideoFeedback').value.trim(),
+      which,
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(typeof data.detail === 'object' ? JSON.stringify(data.detail) : (data.detail || '視頻生成失敗'));
+    if (!res.ok) throw new Error(errMsg(data, I18N.t('wizard.err.video_gen_failed')));
     createState.videos = data.videos;
-    $('videoPreview').innerHTML = `
-      <video src="${data.videos.idle}" autoplay muted loop playsinline></video>
-      <video src="${data.videos.talk}" autoplay muted loop playsinline></video>`;
-    setStatus('videoStatus', '視頻已生成並完成去音軌/壓縮。');
-    showWizardStep(5);
+    createState.videoImageId = data.videos_image_id || createState.selectedImageId;
+    renderVideoPreview();
+    setStatus('videoStatus', I18N.t('wizard.videos_ready'));
   } catch (e) {
     setStatus('videoStatus', e.message, true);
   } finally {
     setBusy(btn, false);
   }
-};
+  refreshVideoUi();
+}
+$('btnGenerateVideos').onclick = () => generateVideos($('btnGenerateVideos'), 'both');
+$('btnRegenIdle').onclick = () => generateVideos($('btnRegenIdle'), 'idle');
+$('btnRegenTalk').onclick = () => generateVideos($('btnRegenTalk'), 'talk');
+
+function pickVideo(kind) {
+  if (!$('videoRightsAck').checked) {
+    setStatus('videoStatus', I18N.t('wizard.rights_ack_required'), true);
+    return;
+  }
+  $(`${kind}UploadInput`).click();
+}
+$('btnUploadIdle').onclick = () => pickVideo('idle');
+$('btnUploadTalk').onclick = () => pickVideo('talk');
+
+async function uploadVideo(kind) {
+  const input = $(`${kind}UploadInput`);
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  if (file.size > MAX_VIDEO_BYTES) {
+    setStatus('videoStatus', I18N.t('wizard.err.file_too_large', { name: file.name, mb: 100 }), true);
+    return;
+  }
+  const form = new FormData();
+  form.append('file', file);
+  form.append('kind', kind);
+  form.append('job_id', createState.promptJobId || '');
+  form.append('rights_ack', 'true');
+  const btn = $(kind === 'idle' ? 'btnUploadIdle' : 'btnUploadTalk');
+  setBusy(btn, true, I18N.t('wizard.uploading'));
+  setStatus('videoStatus', I18N.t('wizard.uploading'));
+  try {
+    const res = await fetch('/api/create/videos/upload', { method: 'POST', headers: authHeaders(), body: form });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(errMsg(data, I18N.t('wizard.err.upload_failed')));
+    createState.promptJobId = data.job_id;
+    createState.videos = data.videos;
+    createState.videoImageId = '';  // 用户自己的视频，不再和形象图绑定
+    renderVideoPreview();
+    setStatus('videoStatus', I18N.t('wizard.video_uploaded', { kind }));
+  } catch (e) {
+    setStatus('videoStatus', e.message, true);
+  } finally {
+    setBusy(btn, false);
+  }
+}
+$('idleUploadInput').onchange = () => uploadVideo('idle');
+$('talkUploadInput').onchange = () => uploadVideo('talk');
+
+// ── 完成 ─────────────────────────────────────────────────
+function resetWizard() {
+  window.CreationQueueUI?.clearDraft();
+  createState = emptyCreateState();
+  wizardStep = firstStep();
+  promptHistory.reset();
+  ['wizName', 'wizNameEn', 'wizRole', 'wizBackground', 'wizSpeaking', 'wizSearchQuery', 'wizKnowledge',
+   'wizKnowledgeRequest', 'wizKnowledgeUrls', 'wizSystemPrompt', 'wizImagePrompt', 'wizExternalPrompt',
+   'wizImageFeedback', 'wizVideoFeedback']
+    .forEach(id => { $(id).value = ''; });
+  smartFiles = [];
+  renderSmartFiles();
+  renderAgentSteps([]);
+  $('agentSuggest').hidden = true;
+  $('externalPromptBox').hidden = true;
+  $('imageChoices').innerHTML = '';
+  $('videoPreview').innerHTML = '';
+  $('imageRightsAck').checked = false;
+  $('videoRightsAck').checked = false;
+  ['knowledgeStatus', 'promptStatus', 'imageStatus', 'videoStatus', 'finalStatus'].forEach(id => setStatus(id, ''));
+  $('videoStatus').classList.remove('warn');
+  updateKnowledgeCount();
+  refreshRegenUi();
+}
 
 $('btnFinalize').onclick = async () => {
   const btn = $('btnFinalize');
-  if (!createState.videos) {
-    setStatus('finalStatus', '請先完成視頻生成', true);
+  const videos = createState.videos || {};
+  if (!videos.idle || !videos.talk) {
+    setStatus('finalStatus', I18N.t('wizard.videos_required'), true);
     return;
   }
-  setBusy(btn, true, '寫入中...');
-  setStatus('finalStatus', '正在寫入角色目錄...');
+  if (!currentPrompt()) {
+    setStatus('finalStatus', I18N.t('wizard.err.prompt_required'), true);
+    return;
+  }
+  if (videosStale()) {
+    setStatus('finalStatus', I18N.t('wizard.video_stale'), true);
+    return;
+  }
+  setBusy(btn, true, I18N.t('wizard.writing_ellipsis'));
+  setStatus('finalStatus', I18N.t('wizard.writing'));
   try {
-    const name = $('wizName').value.trim();
-    const res = await fetch('/api/create/finalize', {
-      method: 'POST',
-      headers: headersJson(),
-      body: JSON.stringify({
-        job_id: createState.promptJobId,
-        character_id: name,
-        name,
-        name_en: $('wizNameEn').value.trim(),
-        role: $('wizRole').value.trim(),
-        system_prompt: $('wizFinalPrompt').value.trim() || createState.systemPrompt,
-        tts_voice_id: $('wizTtsVoice').value.trim() || 'Cantonese_PlayfulMan',
-        tts_language: $('wizTtsLanguage').value.trim() || 'Chinese,Yue',
-        theme_color: '#8A6D3B',
-      }),
+    const { res, data } = await postJson('/api/create/finalize', {
+      job_id: createState.promptJobId,
+      image_id: createState.selectedImageId || '',
+      name: $('wizName').value.trim(),
+      name_en: $('wizNameEn').value.trim(),
+      role: $('wizRole').value.trim(),
+      system_prompt: currentPrompt(),
+      knowledge_text: $('wizKnowledge').value.trim(),
+      tts_voice_id: $('wizTtsVoice').value.trim() || 'Cantonese_PlayfulMan',
+      tts_language: $('wizTtsLanguage').value.trim() || 'Chinese,Yue',
+      asr_lang: $('wizAsrLang').value.trim() || 'zh-HK',
+      theme_color: '#8A6D3B',
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(typeof data.detail === 'object' ? JSON.stringify(data.detail) : (data.detail || '角色寫入失敗'));
-    setStatus('finalStatus', '角色已加入大廳，正在刷新...');
+    if (!res.ok) throw new Error(errMsg(data, I18N.t('wizard.err.char_write_failed')));
+    setStatus('finalStatus', I18N.t('wizard.done'));
+    resetWizard();
     closeWizard();
     await loadCharacters();
   } catch (e) {
@@ -1099,6 +2093,13 @@ $('btnFinalize').onclick = async () => {
   }
 };
 
+I18N.onChange(() => {
+  refreshRegenUi();
+  setKnowledgeMode(knowledgeSmart);
+  renderAgentSteps(_agentSteps);
+  updateKnowledgeCount();
+});
+
 fileInput.onchange = async () => {
   const file = fileInput.files[0];
   if (!file) return;
@@ -1107,12 +2108,25 @@ fileInput.onchange = async () => {
   try {
     const h = {};
     if (userCode) h['X-User-Code'] = userCode;
+    if (SESSION_TOKEN) h['X-Session-Token'] = SESSION_TOKEN;
     const res = await fetch('/api/characters/import', { method: 'POST', body: form, headers: h });
     if (res.ok) { loadCharacters(); }
     else { const e = await res.json(); alert('導入失敗: ' + (e.detail || '未知錯誤')); }
   } catch(e) { alert('導入失敗: ' + e.message); }
   fileInput.value = '';
 };
+
+// 音色/TTS 语言/ASR/回复语言 四个选单全部由同一个 MiniMax voice catalog
+// 生成，涵盖全部 24 种语言、325 把声，不再只是之前那个小子集。
+VoiceUI.populateLanguageSelect($('wizTtsLanguage'));
+VoiceUI.populateVoiceSelect($('wizTtsVoice'), { preserveValue: 'Cantonese_PlayfulMan' });
+VoiceUI.populateAsrSelect($('wizAsrLang'), { preserveValue: 'zh-HK' });
+VoiceUI.populateLanguageSelect($('wizReplyLanguage'));
+$('wizReplyLanguage').value = 'Chinese,Yue';
+VoiceUI.attachFilter($('wizTtsLanguageSearch'), $('wizTtsLanguage'));
+VoiceUI.attachFilter($('wizTtsVoiceSearch'), $('wizTtsVoice'));
+VoiceUI.attachFilter($('wizAsrLangSearch'), $('wizAsrLang'));
+VoiceUI.attachFilter($('wizReplyLanguageSearch'), $('wizReplyLanguage'));
 
 // Voice-language sync: auto-switch language when voice changes
 $('wizTtsVoice').addEventListener('change', function() {
@@ -1123,5 +2137,6 @@ $('wizTtsVoice').addEventListener('change', function() {
 
 loadCharacters();
 </script>
+<script src="/js/creation-queue.js"></script>
 </body>
 </html>

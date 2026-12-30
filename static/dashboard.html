@@ -230,6 +230,18 @@
   </div>
 
   <script>
+// ── 帳戶會話：看板讀的是受保護的對話／日誌接口 ──
+let DASH_TOKEN = '';
+try { DASH_TOKEN = localStorage.getItem('dh_session_token') || ''; } catch(_) {}
+
+function dashHeaders() {
+  return DASH_TOKEN ? { 'X-Session-Token': DASH_TOKEN } : {};
+}
+
+if (!DASH_TOKEN) {
+  location.replace('/login.html?next=' + encodeURIComponent(location.pathname));
+}
+
     const CHAR_MAP = {
       'maryknoll-teacher': { name: '小瑪老師', cls: 'tag-1' },
       'qin-shihuang':      { name: '秦始皇',     cls: 'tag-2' },
@@ -239,6 +251,8 @@
     const COLORS = ['#10a37f','#5a5aff','#cc7a00','#cc3366','#8b5cf6','#06b6d4'];
     const ICON_USER = '<svg viewBox="0 0 24 24" style="width:10px;height:10px;fill:currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>';
     const ICON_BOT = '<svg viewBox="0 0 24 24" style="width:10px;height:10px;fill:currentColor"><path d="M21 10.5h-1.5V9h-1v1.5H17v1h1.5V13h1v-1.5H21v-1zm-9-3h4v1h-4v-1zm0 2h5v1h-5v-1zm0 2h4v1h-4v-1zM9 5h2v14H9V5zM5 7h2v10H5V7z"/></svg>';
+    // 對話原文來自訪客輸入，插入 innerHTML 前必須轉義，否則是儲存型 XSS
+    function escapeHtml(v) { return String(v).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
     const now = new Date();
     const today = fmtDate(now);
@@ -281,7 +295,7 @@
 
     async function fetchLogs(from, to) {
       try {
-        const r = await fetch('/api/logs?lines=8000');
+        const r = await fetch('/api/logs?lines=8000', { headers: dashHeaders() });
         const d = await r.json();
         return filterLogs(d.logs || '', from, to);
       } catch { return ''; }
@@ -315,10 +329,10 @@
     }
 
     async function fetchStats() {
-      try { const r=await fetch('/api/conversations/stats'); return await r.json(); } catch { return null; }
+      try { const r=await fetch('/api/conversations/stats', { headers: dashHeaders() }); return await r.json(); } catch { return null; }
     }
     async function fetchConvs(limit=30) {
-      try { const r=await fetch(`/api/conversations?limit=${limit}`); return await r.json(); } catch { return null; }
+      try { const r=await fetch(`/api/conversations?limit=${limit}`, { headers: dashHeaders() }); return await r.json(); } catch { return null; }
     }
 
     function renderStats(stats, parsed) {
@@ -396,7 +410,7 @@
         data.conversations.slice(0,25).map(c=>{
           const ch=CHAR_MAP[c.char_id]||{name:c.char_id,cls:'tag-1'};
           const t=(c.time||'').slice(5,19),m=(c.user_msg||'').slice(0,55),r=(c.assistant_msg||'').replace(/\n/g,' ').slice(0,50);
-          return `<tr><td><span class="tag ${ch.cls}">${ICON_USER}${ch.name}</span></td><td style="color:#8e8ea0;font-size:12px">${t}</td><td>${m}${m.length>=55?'..':''}</td><td style="color:#6e6e80">${r}${r.length>=50?'..':''}</td><td style="font-size:12px;color:#8e8ea0">${c.llm_ms||'-'}ms</td></tr>`;
+          return `<tr><td><span class="tag ${ch.cls}">${ICON_USER}${escapeHtml(ch.name)}</span></td><td style="color:#8e8ea0;font-size:12px">${escapeHtml(t)}</td><td>${escapeHtml(m)}${m.length>=55?'..':''}</td><td style="color:#6e6e80">${escapeHtml(r)}${r.length>=50?'..':''}</td><td style="font-size:12px;color:#8e8ea0">${c.llm_ms||'-'}ms</td></tr>`;
         }).join('')
       }</tbody></table>`;
     }
@@ -408,7 +422,7 @@
       try {
         const[statsRes,convRes,raw]=await Promise.all([
           fetchStats(),fetchConvs(30),
-          fetch('/api/logs?lines=8000').then(r=>r.json()).then(d=>d.logs||'')
+          fetch('/api/logs?lines=8000', { headers: dashHeaders() }).then(r=>r.json()).then(d=>d.logs||'')
         ]);
         const parsed=parseLogs(filterLogs(raw,s,e));
         renderStats(statsRes,parsed);renderCharCht(parsed);renderDailyCht(parsed);
