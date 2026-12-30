@@ -591,10 +591,6 @@
     </div>
     <div class="topbar-right">
       <span class="topbar-time" id="updTime">-</span>
-      <a class="btn btn-ghost" href="/control" target="_blank" rel="noopener" title="主站控制">
-        <svg class="icon"><use href="#i-control"></use></svg>
-        <span data-i18n="mainControl">主站控制</span>
-      </a>
       <div class="theme-wrap" id="themeWrap">
         <button class="btn btn-ghost" id="themeToggle" type="button" aria-haspopup="menu" aria-expanded="false" title="主題">
           <svg class="icon" id="themeIcon"><use href="#i-monitor"></use></svg>
@@ -1168,11 +1164,9 @@
         if (opsStatus || opsDiag) renderOps(opsStatus, opsDiag);
       });
     }
-    // 自管机器与容器平台的运维手段不同，界面按平台调整
+    // 展示 Railway 部署資訊
     function applyPlatform(r) {
       const isRailway = (r?.platform === 'railway');
-      const ctrl = document.querySelector('a[href="/control"]');
-      if (ctrl) ctrl.style.display = isRailway ? 'none' : '';
       const d = r?.deployment;
       const box = document.getElementById('deployBox');
       if (box && isRailway && d) {

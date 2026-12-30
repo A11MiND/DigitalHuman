@@ -29,7 +29,7 @@ from typing import Annotated
 
 logger = logging.getLogger("digitalhuman.accounts")
 
-DB_PATH = Path("data/conversations.db")
+DB_PATH = Path(os.getenv("DIGITALHUMAN_DATA_DIR", "data")) / "conversations.db"
 
 # 高级用户使用的服务 Key。留空则回退到主 MINIMAX_API_KEY。
 PREMIUM_API_KEY = os.getenv("PREMIUM_API_KEY", "")
@@ -308,7 +308,7 @@ CREATION_DAILY_LIMITS = {
 }
 
 
-def reserve_creation_action(username: str, action: str) -> tuple[bool, int]:
+def reserve_creation_action(username: str, action: str, *, connection=None) -> tuple[bool, int]:
     """创作类接口（生图/生视频/网络搜索知识库）按用户+日限额占位。
 
     只喺调用方冇自带 MiniMax Key、实际烧平台共享 Key 嗰阵先应该调用呢个
@@ -319,20 +319,25 @@ def reserve_creation_action(username: str, action: str) -> tuple[bool, int]:
     if not limit:
         return True, 0
     day = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
-    with _connect() as conn:
-        conn.execute(
-            "INSERT OR IGNORE INTO creation_usage (username, action, day, count) VALUES (?, ?, ?, 0)",
-            (username, action, day),
-        )
-        cur = conn.execute(
-            "UPDATE creation_usage SET count = count + 1 "
-            "WHERE username = ? AND action = ? AND day = ? AND count < ?",
-            (username, action, day, limit),
-        )
-        row = conn.execute(
-            "SELECT count FROM creation_usage WHERE username = ? AND action = ? AND day = ?",
-            (username, action, day),
-        ).fetchone()
+    if connection is None:
+        with _connect() as conn:
+            return reserve_creation_action(username, action, connection=conn)
+    conn = connection
+    # A queue admission can supply its transaction so the reservation and task
+    # are committed together. A rejected/duplicate task never spends another slot.
+    conn.execute(
+        "INSERT OR IGNORE INTO creation_usage (username, action, day, count) VALUES (?, ?, ?, 0)",
+        (username, action, day),
+    )
+    cur = conn.execute(
+        "UPDATE creation_usage SET count = count + 1 "
+        "WHERE username = ? AND action = ? AND day = ? AND count < ?",
+        (username, action, day, limit),
+    )
+    row = conn.execute(
+        "SELECT count FROM creation_usage WHERE username = ? AND action = ? AND day = ?",
+        (username, action, day),
+    ).fetchone()
     used = row["count"] if row else limit
     return cur.rowcount > 0, used
 

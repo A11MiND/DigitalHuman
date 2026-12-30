@@ -31,14 +31,20 @@ import tempfile
 import uuid
 import sqlite3
 import datetime
+import hashlib
+import random
+import weakref
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, UploadFile, File, Form, Header, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import accounts
 import knowledge_agent
+from creation_queue import CreationQueue, TaskStore, RetryTask, NeedsAttention, current_task, fingerprint, TERMINAL
+from media_processing import MediaExecutor
 from knowledge_agent import estimate_tokens, truncate_to_tokens
 
 # ── Config ──────────────────────────────────────────────
@@ -66,16 +72,43 @@ MINIMAX_IMAGE_BASE = f"https://{MINIMAX_HOST}/v1"
 MINIMAX_VIDEO_BASE = f"https://{MINIMAX_HOST}/v1"
 MINIMAX_TOKEN_PLAN_URL = "https://www.minimaxi.com/v1/token_plan/remains"
 MINIMAX_TOKEN_PLAN_API_KEY = os.getenv("MINIMAX_TOKEN_PLAN_API_KEY", "")
+# MiniMax 会下架旧模型：2026-11 MiniMax-M2.7 / M2.7-highspeed / M2.5 开始一律返回
+# 2069「model is no longer available」，线上对话全部无回复。模型名放进环境变量，
+# 下次再下架只要改 Railway 变量，不用重新部署代码。
+# 对话要低延迟：reasoning_effort=minimal 时 M3.1-Flash 首字约 1.1 秒（默认思考约 2.5 秒）。
+MINIMAX_CHAT_MODEL = os.getenv("MINIMAX_CHAT_MODEL", "MiniMax-M3.1-Flash").strip()
+MINIMAX_CHAT_REASONING = os.getenv("MINIMAX_CHAT_REASONING", "minimal").strip()
+# 创建角色时写设定 / 润色提示词：不赶时间，但思考 tokens 也算进 max_tokens，思考太多会截断成空回复。
+MINIMAX_TEXT_MODEL = os.getenv("MINIMAX_TEXT_MODEL", "MiniMax-M3.1-Flash").strip()
+MINIMAX_TEXT_REASONING = os.getenv("MINIMAX_TEXT_REASONING", "low").strip()
 TTS_MODEL = "speech-2.8-hd"
 TTS_TEXT_MAX = 5000  # TTS max chars before truncation
 # 线上只有 data/ 挂了持久化 Volume。characters/ 来自 git，是系统角色；用户
 # 自建/导入的角色、创作中间产物都必须落在 data/ 下，否则每次重新部署都会丢。
 SYSTEM_CHARACTERS_DIR = Path("characters")
-USER_CHARACTERS_DIR = Path("data/characters")
-GENERATED_DIR = Path("data/generated")
+DATA_DIR = Path(os.getenv("DIGITALHUMAN_DATA_DIR", "data"))
+USER_CHARACTERS_DIR = DATA_DIR / "characters"
+GENERATED_DIR = DATA_DIR / "generated"
 CREATE_JOBS_DIR = GENERATED_DIR / "jobs"
 AGENT_TASKS_DIR = GENERATED_DIR / "agent"
 CREATE_JOB_TTL_SECONDS = 7 * 24 * 3600
+CREATION_QUEUE_MAX = max(20, int(os.getenv("CREATION_QUEUE_MAX", "1000")))
+CREATION_IMAGE_WORKERS = max(1, int(os.getenv("CREATION_IMAGE_WORKERS", "4")))
+CREATION_PROMPT_WORKERS = max(1, int(os.getenv("CREATION_PROMPT_WORKERS", "4")))
+CREATION_VIDEO_WORKERS = max(1, int(os.getenv("CREATION_VIDEO_WORKERS", "8")))
+MINIMAX_IMAGE_RPM = max(1, float(os.getenv("MINIMAX_IMAGE_RPM", "8")))
+MINIMAX_PROMPT_RPM = max(1, float(os.getenv("MINIMAX_PROMPT_RPM", "20")))
+MINIMAX_VIDEO_RPM = max(1, float(os.getenv("MINIMAX_VIDEO_RPM", "5")))
+MINIMAX_RATE_RETRY_SECONDS = max(1, float(os.getenv("MINIMAX_RATE_RETRY_SECONDS", "60")))
+MINIMAX_VIDEO_POLL_SECONDS = max(0.1, float(os.getenv("MINIMAX_VIDEO_POLL_SECONDS", "5")))
+FFMPEG_CONCURRENCY = max(1, int(os.getenv("FFMPEG_CONCURRENCY", "4")))
+FFMPEG_THREADS = max(1, int(os.getenv("FFMPEG_THREADS", "2")))
+FFMPEG_FILTER_THREADS = max(1, int(os.getenv("FFMPEG_FILTER_THREADS", "1")))
+creation_tasks = None
+creation_worker = None
+media_executor = None
+_creation_keys = {}  # BYOK values live in memory only; fingerprints may be persisted.
+_job_locks = weakref.WeakValueDictionary()
 MAX_KNOWLEDGE_FILE_BYTES = 10 * 1024 * 1024
 # 知识库按 token 计上限：每轮对话都会带上完整知识库，太长会拖慢首字、增加成本。
 KNOWLEDGE_TOKEN_BUDGET = int(os.getenv("KNOWLEDGE_TOKEN_BUDGET", "20000"))
@@ -132,7 +165,7 @@ def _strip_emoji_for_tts(text: str) -> str:
     return cleaned.strip()
 
 # ── Conversation Database ──────────────────────────────
-DB_PATH = Path("data/conversations.db")
+DB_PATH = DATA_DIR / "conversations.db"
 
 def _init_db():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -184,7 +217,7 @@ def _save_conversation(char_id: str, user_ip: str, user_msg: str,
 
 
 def _client_ip_from_headers(headers, fallback: str = "unknown") -> str:
-    """Return the original client IP when behind nginx, falling back to socket peer."""
+    """Return the original client IP behind a proxy, falling back to socket peer."""
     for name in ("x-forwarded-for", "x-real-ip", "cf-connecting-ip", "fastly-client-ip"):
         value = headers.get(name) if headers else ""
         if value:
@@ -266,15 +299,15 @@ logger = logging.getLogger("digital-human")
 
 
 # ── 运行平台识别 ────────────────────────────────────────
-# systemd / journalctl 只存在于自管服务器；容器平台（Railway）需要另一套采集方式。
+# Railway 容器和本地开发统一使用进程状态与内存日志。
 RAILWAY_ENV = os.getenv("RAILWAY_ENVIRONMENT_NAME") or os.getenv("RAILWAY_ENVIRONMENT", "")
 IS_RAILWAY = bool(RAILWAY_ENV)
-PLATFORM = "railway" if IS_RAILWAY else "systemd"
+PLATFORM = "railway" if IS_RAILWAY else "local"
 PROCESS_STARTED_AT = time.time()
 
 
 class _RingLogHandler(logging.Handler):
-    """把日志留在内存里，供容器环境的 /api/logs 读取（无 journalctl 可用）。"""
+    """把日志留在内存里，供 /api/logs 读取。"""
 
     def __init__(self, capacity: int = 4000):
         super().__init__()
@@ -394,6 +427,17 @@ class CharacterManager:
     def exists(self, char_id: str) -> bool:
         return char_id in self._chars or any((base / char_id).exists() for base, _ in self.SOURCES)
 
+    def register_created(self, directory: Path, config: dict) -> None:
+        """Publish one atomically saved character without rescanning every user.
+
+        A 500-user finalize burst must not perform 500 full directory scans on
+        the HTTP/WebSocket event loop.
+        """
+        ch = dict(config)
+        ch["_dir"] = str(directory)
+        ch["_media_base"] = "/user-characters"
+        self._chars[ch["id"]] = ch
+
     @staticmethod
     def media_url(ch: dict, key: str, default: str) -> str:
         return f"{ch.get('_media_base', '/characters')}/{ch['id']}/{ch.get(key, default)}"
@@ -495,7 +539,24 @@ def _build_lang_instruction(lang: str) -> str:
 
 
 # ── FastAPI App ─────────────────────────────────────────
-app = FastAPI(title="Digital Human — Qin Shi Huang")
+@asynccontextmanager
+async def lifespan(app):
+    global creation_tasks, creation_worker, media_executor
+    creation_tasks = TaskStore(accounts.DB_PATH, CREATION_QUEUE_MAX)
+    media_executor = MediaExecutor(FFMPEG_CONCURRENCY)
+    creation_worker = CreationQueue(creation_tasks, _run_creation_task,
+        {"prompt": CREATION_PROMPT_WORKERS, "images": CREATION_IMAGE_WORKERS, "videos": CREATION_VIDEO_WORKERS})
+    await creation_worker.start()
+    _purge_stale_generated()
+    try:
+        yield
+    finally:
+        await creation_worker.stop()
+        media_executor.close()
+        _creation_keys.clear()
+
+
+app = FastAPI(title="Digital Human — Qin Shi Huang", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -586,6 +647,7 @@ class FinalizeCharacterRequest(BaseModel):
 
 ApiKeyHeader = Annotated[str | None, Header(alias="X-MiniMax-API-Key")]
 UserCodeHeader = Annotated[str | None, Header(alias="X-User-Code")]
+RequestKeyHeader = Annotated[str | None, Header(alias="X-Idempotency-Key")]
 
 
 def _verify_user_code(code: str | None) -> str | None:
@@ -720,7 +782,41 @@ def _load_job(job_id: str) -> dict:
 def _save_job(job_id: str, data: dict) -> None:
     d = _job_dir(job_id)
     d.mkdir(parents=True, exist_ok=True)
-    (d / "job.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp = d / f".job-{uuid.uuid4().hex}.tmp"
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(d / "job.json")
+        os.utime(d, None)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _owned_job(job_id: str, username: str, *, claim_legacy=False) -> dict:
+    job = _load_job(job_id)
+    if not job.get("owner") and claim_legacy:
+        job["owner"] = username
+        _save_job(job_id, job)
+    if job.get("owner") != username:
+        raise HTTPException(404, "Creation job not found")
+    return job
+
+
+@asynccontextmanager
+async def _job_mutation(job_id: str, *, task_id=""):
+    lock = _job_locks.setdefault(job_id, asyncio.Lock())
+    if lock.locked():
+        raise HTTPException(409, "这个角色正在处理另一个操作，请稍后再试")
+    async with lock:
+        active = creation_tasks.active(job_id) if creation_tasks else None
+        if active and active["id"] != task_id:
+            raise HTTPException(409, "这个角色已有创作任务，请先等待完成或处理暂停的任务")
+        yield
+
+
+async def _media_run(fn, *args):
+    if media_executor is None:
+        raise HTTPException(503, "Media worker is starting")
+    return await media_executor.run(fn, *args)
 
 
 async def _download_file(url: str, dest: Path, api_key: str | None = None) -> None:
@@ -767,6 +863,12 @@ def _extract_pdf_text(path: Path, max_pages: int = 80) -> str:
 _H264_ENCODER_ARGS: list[str] | None = None
 
 
+def _ffmpeg_input(src: Path) -> list[str]:
+    return ["ffmpeg", "-y", "-nostdin", "-filter_threads", str(FFMPEG_FILTER_THREADS),
+            "-filter_complex_threads", str(FFMPEG_FILTER_THREADS),
+            "-threads", str(FFMPEG_THREADS), "-i", str(src)]
+
+
 def _h264_encoder_args() -> list[str]:
     """优先 libx264（线上 apt 装的 ffmpeg 自带）；本机 conda 版 ffmpeg 常常是
     --disable-gpl 编译、没有 libx264，就退回 openh264 / VideoToolbox，方便本地测试。"""
@@ -793,10 +895,11 @@ def _ffmpeg_process_video(src: Path, dest: Path, duration: int) -> None:
     # 先写临时文件再替换：重新生成失败时，原来那段能用的视频不会被写坏
     tmp = dest.with_name(f".{dest.stem}.tmp.mp4")
     cmd = [
-        "ffmpeg", "-y", "-i", str(src), "-t", str(duration), "-an",
+        *_ffmpeg_input(src), "-t", str(duration), "-an",
         "-vf", "scale=720:-2,fps=24,format=yuv420p",
         "-movflags", "+faststart",
         *_h264_encoder_args(),
+        "-threads", str(FFMPEG_THREADS),
         str(tmp),
     ]
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
@@ -876,14 +979,14 @@ def _run_ffmpeg(cmd: list[str], dest: Path, what: str) -> None:
 def _ffmpeg_normalize_image(src: Path, dest: Path) -> None:
     """统一转 jpg，长边缩到 2048 以内（MiniMax 视频首帧也有大小限制）。"""
     _run_ffmpeg([
-        "ffmpeg", "-y", "-i", str(src), "-frames:v", "1",
+        *_ffmpeg_input(src), "-frames:v", "1",
         "-vf", "scale='min(2048,iw)':'min(2048,ih)':force_original_aspect_ratio=decrease",
-        "-q:v", "2", str(dest),
+        "-threads", str(FFMPEG_THREADS), "-q:v", "2", str(dest),
     ], dest, "Image conversion")
 
 
 def _ffmpeg_extract_frame(src: Path, dest: Path) -> None:
-    _run_ffmpeg(["ffmpeg", "-y", "-i", str(src), "-frames:v", "1", "-q:v", "2", str(dest)], dest, "Portrait extraction")
+    _run_ffmpeg([*_ffmpeg_input(src), "-frames:v", "1", "-threads", str(FFMPEG_THREADS), "-q:v", "2", str(dest)], dest, "Portrait extraction")
 
 
 def _image_data_url(path: Path) -> str:
@@ -900,6 +1003,21 @@ def _existing_prompt_examples() -> str:
 
 
 _THINK_TAG_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+
+
+def _minimax_base_error(data) -> str:
+    """MiniMax 出错时常常仍回 HTTP 200，错误码放在 base_resp 里；没有错误时返回空字符串。"""
+    base = (data or {}).get("base_resp") if isinstance(data, dict) else None
+    code = (base or {}).get("status_code")
+    if code:
+        return f"{code} {(base or {}).get('status_msg') or ''}".strip()
+    return ""
+
+
+def _with_reasoning(payload: dict, effort: str) -> dict:
+    if effort:
+        payload["reasoning_effort"] = effort
+    return payload
 
 
 def _extract_minimax_text(data: dict) -> str:
@@ -972,25 +1090,13 @@ class MiniMaxProvider:
                 ),
             },
         ]
-        async with httpx.AsyncClient(timeout=120.0) as client:
-            res = await client.post(
-                f"{self.llm_base}/text/chatcompletion_v2",
-                headers=self.headers,
-                json={
-                    "model": "MiniMax-M2.7-highspeed",
-                    "messages": messages,
-                    "stream": False,
-                    "temperature": 0.4,
-                    "max_tokens": 1800,
-                },
-            )
-        if res.status_code >= 400:
-            logger.error("MiniMax prompt API failed: %s", res.status_code)
-            raise HTTPException(status_code=502, detail=f"MiniMax prompt API failed: {res.status_code}")
-        data = res.json()
+        data = await self._paid_post("prompt", _with_reasoning({
+            "model": MINIMAX_TEXT_MODEL, "messages": messages, "stream": False,
+            "temperature": 0.4, "max_tokens": 1800,
+        }, MINIMAX_TEXT_REASONING))
         content = _extract_minimax_text(data)
         if not content:
-            raise HTTPException(status_code=502, detail="MiniMax prompt API returned empty content")
+            raise NeedsAttention("角色设定请求已返回空回执，已暂停，请联系管理员核对。")
         return _fix_invalid_voice_tags(content)
 
     async def simple_text(self, system: str, user: str, max_tokens: int = 800, temperature: float = 0.3) -> str:
@@ -998,18 +1104,23 @@ class MiniMaxProvider:
             res = await client.post(
                 f"{self.llm_base}/text/chatcompletion_v2",
                 headers=self.headers,
-                json={
-                    "model": "MiniMax-M2.7-highspeed",
+                json=_with_reasoning({
+                    "model": MINIMAX_TEXT_MODEL,
                     "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
                     "stream": False,
                     "temperature": temperature,
                     "max_tokens": max_tokens,
-                },
+                }, MINIMAX_TEXT_REASONING),
             )
         if res.status_code >= 400:
             logger.error("MiniMax text API failed: %s", res.status_code)
             raise HTTPException(status_code=502, detail=f"MiniMax text API failed: {res.status_code}")
-        text = _extract_minimax_text(res.json())
+        data = res.json()
+        err = _minimax_base_error(data)
+        if err:
+            logger.error("MiniMax text API error: %s", err)
+            raise HTTPException(status_code=502, detail=f"MiniMax text API error: {err}")
+        text = _extract_minimax_text(data)
         if not text:
             raise HTTPException(status_code=502, detail="MiniMax text API returned empty content")
         return text
@@ -1046,6 +1157,76 @@ class MiniMaxProvider:
             text = text[heading.start():].strip()
         return text
 
+    async def _paid_post(self, kind: str, payload: dict) -> dict:
+        """Persist the receipt before downloading/polling; retry only known rejections.
+
+        A lost response to a POST can still be billed. Neither a restart nor a
+        timeout should turn it into another paid submission.
+        """
+        ctx = current_task.get()
+        if ctx is None:
+            raise RuntimeError("Paid media generation must run inside the creation queue")
+        part = ctx.part
+        receipt_key, sending_key = f"{part}_receipt", f"{part}_sending"
+        if receipt_key in ctx.checkpoint:
+            return ctx.checkpoint[receipt_key]
+        if ctx.checkpoint.get(sending_key):
+            raise NeedsAttention()
+        bucket = ctx.task["credential"]["rate_group"] + ":" + kind
+        rpm = {"prompt": MINIMAX_PROMPT_RPM, "images": MINIMAX_IMAGE_RPM, "videos": MINIMAX_VIDEO_RPM}[kind]
+        ctx.stage("waiting_rate_limit")
+        while True:
+            delay = ctx.store.rate_slot(bucket, 60 / rpm)
+            if delay <= 0:
+                break
+            await asyncio.sleep(min(delay, 5))
+        ctx.stage(f"generating_{part}")
+        ctx.save(**{sending_key: True})
+        endpoint = {"prompt": "text/chatcompletion_v2", "images": "image_generation", "videos": "video_generation"}[kind]
+        try:
+            async with httpx.AsyncClient(timeout={"prompt": 120, "images": 180, "videos": 60}[kind]) as client:
+                res = await client.post(f"{self.api_base}/{endpoint}", headers=self.headers, json=payload)
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            # No connection was established, so it is safe to try this submission again.
+            ctx.save(**{sending_key: False})
+            n = ctx.checkpoint.get(f"{part}_connect_retries", 0) + 1
+            ctx.save(**{f"{part}_connect_retries": n})
+            if n > 5:
+                raise HTTPException(502, "无法连接生成服务，请稍后恢复任务")
+            raise RetryTask(min(60, 2 ** n), "连接生成服务失败，正在自动重试")
+        except httpx.HTTPError:
+            raise NeedsAttention("生成请求已发送但未收到完整回执，已暂停以避免重复付费，请联系管理员核对。")
+        try:
+            data = res.json()
+        except ValueError:
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        base = data.get("base_resp") or {}
+        code = str(base.get("status_code") or "0")
+        message = str(base.get("status_msg") or "")
+        if res.status_code == 429 or code in ("1002", "2045") or "rate limit" in message.lower():
+            ctx.save(**{sending_key: False})
+            n = ctx.checkpoint.get(f"{part}_rate_retries", 0) + 1
+            ctx.save(**{f"{part}_rate_retries": n})
+            delay = MINIMAX_RATE_RETRY_SECONDS * min(4, 2 ** (n - 1)) + random.uniform(0, 1)
+            retry_after = res.headers.get("retry-after", "")
+            if retry_after.isdigit():
+                delay = max(delay, float(retry_after))
+            ctx.store.cooldown(bucket, delay)
+            if n > 8:
+                raise HTTPException(429, "生成服务持续限流，任务进度已保留，请稍后恢复")
+            raise RetryTask(delay, "生成服务限流，已排队等待自动重试")
+        if res.status_code >= 500 or code in ("1000", "1001", "1024", "1033"):
+            raise NeedsAttention("生成服务返回异常，无法确认是否已受理；已暂停，避免重复付费。")
+        if res.status_code >= 400 or code != "0":
+            ctx.save(**{sending_key: False})
+            raise HTTPException(502, f"MiniMax 拒绝生成请求（HTTP {res.status_code}，错误码 {code}），请检查额度、Key 或输入内容")
+        if not data:
+            raise NeedsAttention("生成服务未返回可识别的回执，已暂停，请联系管理员核对。")
+        ctx.save(**{receipt_key: data, sending_key: False})
+        return data
+
     async def generate_images(self, prompt: str, count: int, job_id: str) -> list[dict]:
         count = max(1, min(count, 5))
         job = _load_job(job_id)
@@ -1059,12 +1240,7 @@ class MiniMaxProvider:
             "response_format": "url",
             "prompt_optimizer": True,
         }
-        async with httpx.AsyncClient(timeout=180.0) as client:
-            res = await client.post(f"{self.api_base}/image_generation", headers=self.headers, json=payload)
-        if res.status_code >= 400:
-            logger.error("MiniMax image API failed: %s", res.status_code)
-            raise HTTPException(status_code=502, detail=f"MiniMax image API failed: {res.status_code}")
-        data = res.json()
+        data = await self._paid_post("images", payload)
         base_resp = data.get("base_resp") or {}
         if base_resp.get("status_code") and base_resp["status_code"] != 0:
             raise HTTPException(status_code=502, detail=f"MiniMax image API error: {base_resp.get('status_msg', 'unknown')}")
@@ -1080,12 +1256,15 @@ class MiniMaxProvider:
                 normalized.append(item.get("url") or item.get("image_url") or item.get("base64"))
         urls = [u for u in normalized if u]
         if not urls:
-            raise HTTPException(status_code=502, detail="MiniMax image API returned no images")
+            raise NeedsAttention("图片请求已返回回执但没有图片，已暂停，请联系管理员核对上游结果。")
 
         images = []
         # 每批生成图用不同的 id / 文件名：重新生成后旧批次不会被覆盖，前端也不会把
         # 新图误认成之前选中的那张（视频是否过期要靠 id 比对）
-        batch = uuid.uuid4().hex[:6]
+        ctx = current_task.get()
+        batch = ctx.checkpoint.get("image_batch") or uuid.uuid4().hex[:6]
+        ctx.save(image_batch=batch)
+        ctx.stage("downloading_images")
         for idx, url in enumerate(urls[:count], start=1):
             image_id = f"img-{batch}-{idx}"
             local = out_dir / f"{image_id}.jpg"
@@ -1120,13 +1299,9 @@ class MiniMaxProvider:
             "duration": 6 if duration <= 6 else 10,
             "resolution": "768P",
         }
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            res = await client.post(f"{self.api_base}/video_generation", headers=self.headers, json=payload)
-        if res.status_code >= 400:
-            logger.error("MiniMax video API failed: %s", res.status_code)
-            raise HTTPException(status_code=502, detail=f"MiniMax video API failed: {res.status_code}")
-        data = res.json()
-        logger.info("MiniMax video_generation response: %s", json.dumps(data, ensure_ascii=False)[:800])
+        data = await self._paid_post("videos", payload)
+        ctx = current_task.get()
+        ctx.stage(f"generating_{ctx.part}")
 
         # Check for API-level errors (e.g. usage limits)
         base_resp = data.get("base_resp") or {}
@@ -1143,11 +1318,11 @@ class MiniMaxProvider:
             await _download_file(direct_url, download_path, self.api_key)
             return {"task_id": task_id, "url": direct_url}
         if not task_id:
-            raise HTTPException(status_code=502, detail="MiniMax video API returned no task id")
+            raise NeedsAttention("视频请求已返回回执但没有任务编号，已暂停，请联系管理员核对上游结果。")
 
         async with httpx.AsyncClient(timeout=60.0) as client:
             for _ in range(90):
-                await asyncio.sleep(5)
+                await asyncio.sleep(MINIMAX_VIDEO_POLL_SECONDS)
                 try:
                     q = await client.get(
                         f"{self.api_base}/query/video_generation",
@@ -1183,7 +1358,9 @@ class MiniMaxProvider:
                         logger.warning("Video file retrieve failed, retrying: %s", e)
                 if status in {"failed", "fail", "error"}:
                     raise HTTPException(status_code=502, detail="MiniMax video generation failed")
-        raise HTTPException(status_code=504, detail="MiniMax video generation timed out")
+        # The upstream task is known: retain it and poll again instead of paying
+        # for a fresh video because one HTTP polling window elapsed.
+        raise RetryTask(30, "视频仍在生成，稍后继续查询同一个任务")
 
 
 
@@ -1223,13 +1400,13 @@ async def minimax_llm_stream(query: str, history: list[dict] | None = None, syst
                     "Authorization": f"Bearer {key}",
                     "Content-Type": "application/json",
                 },
-                json={
-                    "model": "MiniMax-M2.7",
+                json=_with_reasoning({
+                    "model": MINIMAX_CHAT_MODEL,
                     "messages": messages,
                     "stream": True,
                     "temperature": 0.8,
                     "max_tokens": 500,
-                },
+                }, MINIMAX_CHAT_REASONING),
             ) as response:
                 if response.status_code != 200:
                     body = await response.aread()
@@ -1237,21 +1414,41 @@ async def minimax_llm_stream(query: str, history: list[dict] | None = None, syst
                     yield f"[ERROR] MiniMax API error: {response.status_code}"
                     return
 
+                # 出错时 MiniMax 仍回 HTTP 200，但正文是一段普通 JSON 而不是 SSE（例如模型下架
+                # 2069、余额不足）。以前这些行被直接跳过，整轮静默无回复，日志里也看不到原因。
+                stray, yielded = [], False
                 async for line in response.aiter_lines():
-                    if line.startswith("data: "):
-                        data_str = line[6:]
-                        if data_str == "[DONE]":
-                            break
-                        try:
-                            data = json.loads(data_str)
-                            choices = data.get("choices", [])
-                            if choices and len(choices) > 0:
-                                delta = choices[0].get("delta", {})
-                                content = delta.get("content", "")
-                                if content:
-                                    yield content
-                        except json.JSONDecodeError:
-                            continue
+                    if not line.startswith("data: "):
+                        if line.strip():
+                            stray.append(line)
+                        continue
+                    data_str = line[6:]
+                    if data_str == "[DONE]":
+                        break
+                    try:
+                        data = json.loads(data_str)
+                    except json.JSONDecodeError:
+                        continue
+                    err = _minimax_base_error(data)
+                    if err:
+                        logger.error(f"MiniMax LLM error: {err}")
+                        yield f"[ERROR] MiniMax API error: {err}"
+                        return
+                    choices = data.get("choices") or []
+                    if choices:
+                        content = (choices[0].get("delta") or {}).get("content", "")
+                        if content:
+                            yielded = True
+                            yield content
+                if not yielded and stray:
+                    body = "".join(stray)
+                    try:
+                        err = _minimax_base_error(json.loads(body))
+                    except json.JSONDecodeError:
+                        err = body[:300]
+                    if err:
+                        logger.error(f"MiniMax LLM error: {err}")
+                        yield f"[ERROR] MiniMax API error: {err}"
 
         except httpx.ReadTimeout:
             yield "[ERROR] Request timeout"
@@ -2103,63 +2300,184 @@ async def create_image_prompt(req: GenerateImagePromptRequest, x_minimax_api_key
     return {"ok": True, "prompt": prompt.strip()}
 
 
-def _ensure_job(job_id: str | None) -> tuple[str, dict]:
-    """沿用已有创作任务；没有（或已过期被清理）就新建一个。"""
+def _ensure_job(job_id: str | None, username: str) -> tuple[str, dict]:
+    """Existing jobs must belong to the caller; only an empty id creates one."""
     if job_id:
-        try:
-            return job_id, _load_job(job_id)
-        except HTTPException as exc:
-            if exc.status_code != 404:
-                raise
+        return job_id, _owned_job(job_id, username, claim_legacy=True)
     job_id = uuid.uuid4().hex
-    job = {"id": job_id, "created_at": time.time(), "status": "created"}
+    job = {"id": job_id, "owner": username, "created_at": time.time(), "status": "created"}
     _save_job(job_id, job)
     return job_id, job
 
 
-@app.post("/api/create/prompt")
-async def create_prompt(req: CreatePromptRequest, x_minimax_api_key: ApiKeyHeader = None, x_user_code: UserCodeHeader = None, x_session_token: accounts.SessionHeader = None):
-    _require_creator_access(x_user_code, x_session_token)
-    api_key, llm_base, _used_platform_key = _creation_credentials(x_minimax_api_key, x_session_token)
-    if not req.name.strip() or not req.background.strip() or not req.speaking_style.strip():
-        raise HTTPException(status_code=400, detail="Name, background, and speaking style are required")
+def _credential_ref(api_key, api_base, supplied, account):
+    supplied = bool((supplied or "").strip())
+    source = "byok" if supplied else ("premium" if accounts.premium_credentials(account)[0] else "platform")
+    digest = fingerprint([api_base, api_key])
+    if supplied:
+        _creation_keys[digest] = api_key
+    # Default shared bucket is intentionally conservative: two API keys can be
+    # the same upstream account. Separate only explicitly configured accounts.
+    group = os.getenv("PREMIUM_CREATION_RATE_GROUP" if source == "premium" else "MINIMAX_CREATION_RATE_GROUP", "shared").strip() or "shared"
+    return {"source": source, "fingerprint": digest, "api_base": api_base, "rate_group": group}
 
-    provider = MiniMaxProvider(api_key, llm_base)
-    prompt = await provider.improve_prompt(req)
-    job_id, job = _ensure_job(req.job_id)
+
+def _resolve_task_credentials(ref):
+    source = ref["source"]
+    key = (_creation_keys.get(ref["fingerprint"], "") if source == "byok" else
+           accounts.PREMIUM_API_KEY if source == "premium" else MINIMAX_API_KEY)
+    if not key or fingerprint([ref["api_base"], key]) != ref["fingerprint"]:
+        # A process restart loses only BYOK secrets, never the task or receipt.
+        key = _creation_keys.get(ref["fingerprint"], "")
+    if not key:
+        raise NeedsAttention("请重新提供提交任务时使用的 MiniMax Key，然后恢复任务；已有进度会保留。", "needs_key")
+    return key, ref["api_base"]
+
+
+async def _run_creation_task(task):
+    key, base = _resolve_task_credentials(task["credential"])
+    async with _job_mutation(task["job_id"], task_id=task["id"]):
+        _owned_job(task["job_id"], task["owner"])
+        if task["kind"] == "prompt":
+            return await _generate_prompt(CreatePromptRequest(**task["payload"]), key, base)
+        if task["kind"] == "images":
+            return await _generate_images(CreateImagesRequest(**task["payload"]), key, base)
+        return await _generate_videos(CreateVideosRequest(**task["payload"]), key, base)
+
+
+async def _creation_response(task, prefer):
+    if "respond-async" in (prefer or "").lower():
+        return JSONResponse({"ok": True, "job_id": task["job_id"], "task_id": task["id"],
+                             "task": creation_tasks.public(task)}, status_code=202,
+                            headers={"Location": f"/api/create/tasks/{task['id']}", "Retry-After": "2"})
+    # Compatibility for existing clients; the durable worker is independent of
+    # this request, so disconnecting the browser cannot cancel paid generation.
+    while task["state"] not in TERMINAL:
+        await asyncio.sleep(0.1)
+        task = creation_tasks.get(task["id"])
+    if task["state"] == "succeeded":
+        return task["result"]
+    raise HTTPException(task["error_status"] if task["state"] == "failed" else 409,
+                        {"message": task["error"], "task_id": task["id"], "state": task["state"]})
+
+
+async def _submit_creation(kind, req, supplied_key, code, token, request_key, prefer):
+    username = _require_creator_access(code, token)
+    api_key, api_base, uses_platform = _creation_credentials(supplied_key, token)
+    if creation_tasks is None:
+        raise HTTPException(503, "Creation worker is starting")
+    if request_key and not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", request_key):
+        raise HTTPException(400, "Invalid X-Idempotency-Key")
+    request_key = request_key or uuid.uuid4().hex
+    credential = _credential_ref(api_key, api_base, supplied_key, accounts.resolve_session(token))
+    request_hash = fingerprint([kind, req.model_dump(), credential["fingerprint"]])
+    existing = creation_tasks.by_request(username, request_key)
+    if existing:
+        if existing["fingerprint"] != request_hash:
+            raise HTTPException(409, "同一请求编号不能用于不同的生成内容")
+        return await _creation_response(existing, prefer)
+    if kind == "images" and not req.prompt.strip():
+        raise HTTPException(400, "Image prompt is required")
+    if kind == "prompt" and not (req.name.strip() and req.background.strip() and req.speaking_style.strip()):
+        raise HTTPException(400, "Name, background, and speaking style are required")
+    job_id, job = _ensure_job(req.job_id, username)
+    async with _job_mutation(job_id, task_id=(creation_tasks.active(job_id) or {}).get("id", "")):
+        if kind == "videos":
+            _validate_video_request(req, job)
+        payload = req.model_dump()
+        payload["job_id"] = job_id
+        def reserve(conn):
+            if uses_platform and kind in ("images", "videos"):
+                allowed, _ = accounts.reserve_creation_action(username, "image" if kind == "images" else "video", connection=conn)
+                if not allowed:
+                    raise HTTPException(429, "今日平台创作次数已达上限，请稍后再试")
+        task = creation_tasks.enqueue(owner=username, job_id=job_id, kind=kind, request_key=request_key,
+            request_hash=request_hash, payload=payload, credential=credential, reserve=reserve)
+    return await _creation_response(task, prefer)
+
+
+@app.get("/api/create/tasks/{task_id}")
+async def creation_task_status(task_id: str, x_user_code: UserCodeHeader = None, x_session_token: accounts.SessionHeader = None):
+    username = _require_creator_access(x_user_code, x_session_token)
+    task = creation_tasks.get(_safe_job_id(task_id))
+    if not task or task["owner"] != username:
+        raise HTTPException(404, "Task not found")
+    return {"ok": True, "task": creation_tasks.public(task)}
+
+
+@app.post("/api/create/tasks/{task_id}/resume")
+async def resume_creation_task(task_id: str, x_minimax_api_key: ApiKeyHeader = None,
+                               x_user_code: UserCodeHeader = None, x_session_token: accounts.SessionHeader = None):
+    username = _require_creator_access(x_user_code, x_session_token)
+    task = creation_tasks.get(_safe_job_id(task_id))
+    if not task or task["owner"] != username:
+        raise HTTPException(404, "Task not found")
+    if task["state"] == "needs_attention":
+        raise HTTPException(409, "上游受理结果不明，不能自动重发付费请求，请联系管理员核对")
+    if task["state"] in ("needs_key", "failed"):
+        active = creation_tasks.active(task["job_id"])
+        if active and active["id"] != task_id:
+            raise HTTPException(409, "已有另一个任务正在处理这个角色")
+        _owned_job(task["job_id"], username)
+        if x_minimax_api_key:
+            if fingerprint([task["credential"]["api_base"], x_minimax_api_key.strip()]) != task["credential"]["fingerprint"]:
+                raise HTTPException(400, "请提供提交这个任务时使用的同一个 Key")
+            _creation_keys[task["credential"]["fingerprint"]] = x_minimax_api_key.strip()
+        try:
+            _resolve_task_credentials(task["credential"])
+        except NeedsAttention as exc:
+            raise HTTPException(400, exc.message)
+        creation_tasks.update(task_id, state="queued", stage="recovering", error="", available_at=0)
+        task = creation_tasks.get(task_id)
+    return {"ok": True, "task": creation_tasks.public(task)}
+
+
+@app.get("/api/create/jobs/{job_id}")
+async def creation_job_status(job_id: str, x_user_code: UserCodeHeader = None, x_session_token: accounts.SessionHeader = None):
+    username = _require_creator_access(x_user_code, x_session_token)
+    final = creation_tasks.finalized(_safe_job_id(job_id), username)
+    if final:
+        return {"ok": True, "finalized": final}
+    job = _owned_job(job_id, username)
+    task = creation_tasks.latest(job_id)
+    return {"ok": True, "job": {k: v for k, v in job.items() if k != "owner"},
+            "task": creation_tasks.public(task) if task else None}
+
+
+@app.post("/api/create/prompt")
+async def create_prompt(req: CreatePromptRequest, x_minimax_api_key: ApiKeyHeader = None, x_user_code: UserCodeHeader = None,
+                        x_session_token: accounts.SessionHeader = None, x_idempotency_key: RequestKeyHeader = None,
+                        prefer: Annotated[str | None, Header()] = None):
+    return await _submit_creation("prompt", req, x_minimax_api_key, x_user_code, x_session_token, x_idempotency_key, prefer)
+
+
+async def _generate_prompt(req: CreatePromptRequest, api_key: str, llm_base: str):
+    ctx = current_task.get()
+    ctx.part = "prompt"
+    prompt = await MiniMaxProvider(api_key, llm_base).improve_prompt(req)
+    job_id, job = req.job_id, _load_job(req.job_id)
     job.update({
-        "name": req.name.strip(),
-        "name_en": req.name_en.strip(),
-        "role": req.role.strip(),
-        "system_prompt": prompt,
-        "knowledge_tokens": estimate_tokens(req.knowledge_text or ""),
+        "name": req.name.strip(), "name_en": req.name_en.strip(), "role": req.role.strip(),
+        "system_prompt": prompt, "knowledge_tokens": estimate_tokens(req.knowledge_text or ""),
     })
     _save_job(job_id, job)
     return {"ok": True, "job_id": job_id, "system_prompt": prompt}
 
 
 @app.post("/api/create/images")
-async def create_images(req: CreateImagesRequest, x_minimax_api_key: ApiKeyHeader = None, x_user_code: UserCodeHeader = None, x_session_token: accounts.SessionHeader = None):
-    username = _require_creator_access(x_user_code, x_session_token)
-    api_key, llm_base, used_platform_key = _creation_credentials(x_minimax_api_key, x_session_token)
-    if used_platform_key:
-        allowed, used = accounts.reserve_creation_action(username, "image")
-        if not allowed:
-            raise HTTPException(status_code=429, detail="今日使用平台服務生成圖片次數已達上限，請稍後再試或改用自己嘅 MiniMax Key")
-    if not req.prompt.strip():
-        raise HTTPException(status_code=400, detail="Image prompt is required")
-    provider = MiniMaxProvider(api_key, llm_base)
-    job_id, _job = _ensure_job(req.job_id)
+async def create_images(req: CreateImagesRequest, x_minimax_api_key: ApiKeyHeader = None, x_user_code: UserCodeHeader = None,
+                        x_session_token: accounts.SessionHeader = None, x_idempotency_key: RequestKeyHeader = None,
+                        prefer: Annotated[str | None, Header()] = None):
+    return await _submit_creation("images", req, x_minimax_api_key, x_user_code, x_session_token, x_idempotency_key, prefer)
 
-    try:
-        full_prompt = req.prompt.strip()
-        if req.reference_description.strip():
-            full_prompt += "\n\nReference / user description: " + req.reference_description.strip()
-        images = await provider.generate_images(full_prompt, req.count, job_id)
-    except Exception:
-        if not req.job_id:
-            shutil.rmtree(_job_dir(job_id), ignore_errors=True)
-        raise
+
+async def _generate_images(req: CreateImagesRequest, api_key: str, llm_base: str):
+    provider = MiniMaxProvider(api_key, llm_base)
+    job_id = req.job_id
+    full_prompt = req.prompt.strip()
+    if req.reference_description.strip():
+        full_prompt += "\n\nReference / user description: " + req.reference_description.strip()
+    images = await provider.generate_images(full_prompt, req.count, job_id)
     return {"ok": True, "job_id": job_id, "images": _load_job(job_id).get("images") or images}
 
 
@@ -2178,44 +2496,55 @@ async def create_upload_image(
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in UPLOAD_IMAGE_SUFFIXES:
         raise HTTPException(status_code=400, detail="只支援 jpg / png / webp 圖片")
-    job_id, job = _ensure_job(job_id)
-    images_dir = _job_dir(job_id) / "images"
-    n = sum(1 for img in job.get("images") or [] if img.get("source") == "upload") + 1
-    raw = images_dir / f"upload-{n}-raw{suffix}"
-    dest = images_dir / f"upload-{n}.jpg"
-    try:
-        await _save_upload(file, raw, MAX_UPLOAD_IMAGE_BYTES)
-        info = await asyncio.to_thread(_ffprobe, raw)
-        w, h = info["width"], info["height"]
-        # MiniMax 视频首帧要求：短边 > 300px，宽高比在 2:5 到 5:2 之间
-        if min(w, h) < 300:
-            raise HTTPException(status_code=400, detail="圖片太小，短邊最少要 300 像素")
-        if not 0.4 <= w / h <= 2.5:
-            raise HTTPException(status_code=400, detail="圖片比例太極端，寬高比要在 2:5 到 5:2 之間（建議 3:4）")
-        await asyncio.to_thread(_ffmpeg_normalize_image, raw, dest)
-    finally:
-        raw.unlink(missing_ok=True)
-    image = {
-        "id": f"upload-{n}",
-        "url": f"/generated/jobs/{job_id}/images/{dest.name}",
-        "source_url": "",
-        "source": "upload",
-        "rights_ack": {"by": username, "at": datetime.datetime.now(OPS_TZ).isoformat()},
-    }
-    job = _load_job(job_id)
-    job["images"] = (job.get("images") or []) + [image]
-    _save_job(job_id, job)
-    return {"ok": True, "job_id": job_id, "image": image, "images": job["images"]}
+    job_id, job = _ensure_job(job_id, username)
+    async with _job_mutation(job_id):
+        images_dir = _job_dir(job_id) / "images"
+        n = sum(1 for img in job.get("images") or [] if img.get("source") == "upload") + 1
+        raw = images_dir / f"upload-{n}-raw{suffix}"
+        dest = images_dir / f"upload-{n}.jpg"
+        try:
+            await _save_upload(file, raw, MAX_UPLOAD_IMAGE_BYTES)
+            info = await _media_run(_ffprobe, raw)
+            w, h = info["width"], info["height"]
+            # MiniMax 视频首帧要求：短边 > 300px，宽高比在 2:5 到 5:2 之间
+            if min(w, h) < 300:
+                raise HTTPException(status_code=400, detail="圖片太小，短邊最少要 300 像素")
+            if not 0.4 <= w / h <= 2.5:
+                raise HTTPException(status_code=400, detail="圖片比例太極端，寬高比要在 2:5 到 5:2 之間（建議 3:4）")
+            await _media_run(_ffmpeg_normalize_image, raw, dest)
+        finally:
+            raw.unlink(missing_ok=True)
+        image = {
+            "id": f"upload-{n}",
+            "url": f"/generated/jobs/{job_id}/images/{dest.name}",
+            "source_url": "",
+            "source": "upload",
+            "rights_ack": {"by": username, "at": datetime.datetime.now(OPS_TZ).isoformat()},
+        }
+        job = _load_job(job_id)
+        job["images"] = (job.get("images") or []) + [image]
+        _save_job(job_id, job)
+        return {"ok": True, "job_id": job_id, "image": image, "images": job["images"]}
 
 
 @app.post("/api/create/videos")
-async def create_videos(req: CreateVideosRequest, x_minimax_api_key: ApiKeyHeader = None, x_user_code: UserCodeHeader = None, x_session_token: accounts.SessionHeader = None):
-    username = _require_creator_access(x_user_code, x_session_token)
-    api_key, llm_base, used_platform_key = _creation_credentials(x_minimax_api_key, x_session_token)
-    if used_platform_key:
-        allowed, used = accounts.reserve_creation_action(username, "video")
-        if not allowed:
-            raise HTTPException(status_code=429, detail="今日使用平台服務生成視頻次數已達上限，請稍後再試或改用自己嘅 MiniMax Key")
+async def create_videos(req: CreateVideosRequest, x_minimax_api_key: ApiKeyHeader = None, x_user_code: UserCodeHeader = None,
+                        x_session_token: accounts.SessionHeader = None, x_idempotency_key: RequestKeyHeader = None,
+                        prefer: Annotated[str | None, Header()] = None):
+    return await _submit_creation("videos", req, x_minimax_api_key, x_user_code, x_session_token, x_idempotency_key, prefer)
+
+
+def _validate_video_request(req: CreateVideosRequest, job: dict):
+    if req.which not in ("both", "idle", "talk"):
+        raise HTTPException(400, "which must be both, idle or talk")
+    if not any(img.get("id") == req.image_id for img in job.get("images") or []):
+        raise HTTPException(400, "Selected image not found in creation job")
+    if req.which != "both" and job.get("videos_image_id") != req.image_id:
+        raise HTTPException(400, "形象圖已更換，需要重新生成 idle 和 talk 兩段視頻")
+
+
+async def _generate_videos(req: CreateVideosRequest, api_key: str, llm_base: str):
+    ctx = current_task.get()
     job = _load_job(req.job_id)
     images = job.get("images") or []
     selected = next((img for img in images if img.get("id") == req.image_id), None)
@@ -2258,10 +2587,26 @@ async def create_videos(req: CreateVideosRequest, x_minimax_api_key: ApiKeyHeade
     job["status"] = "video_generation_started"
     _save_job(req.job_id, job)
 
+    completed = ctx.checkpoint.get("completed_clips", [])
     for kind in clips:
+        ctx.part = kind
+        if kind in completed and (raw_dir / f"{kind}.mp4").is_file():
+            continue
         raw = raw_dir / f"{kind}_raw.mp4"
         await provider.generate_video(prompts[kind], first_frame_url, raw, durations[kind])
-        await asyncio.to_thread(_ffmpeg_process_video, raw, raw_dir / f"{kind}.mp4", durations[kind])
+        ctx.stage(f"transcoding_{kind}")
+        await _media_run(_ffmpeg_process_video, raw, raw_dir / f"{kind}.mp4", durations[kind])
+        job = _load_job(req.job_id)
+        videos = job.setdefault("videos", {})
+        ids = job.setdefault("video_image_ids", {k: job.get("videos_image_id", "") for k in videos})
+        videos[kind] = f"/generated/jobs/{req.job_id}/videos/{kind}.mp4"
+        ids[kind] = selected["id"]
+        job["videos_image_id"] = selected["id"] if all(ids.get(k) == selected["id"] for k in ("idle", "talk")) else ""
+        job["selected_image"] = selected
+        job["status"] = "video_partial"
+        _save_job(req.job_id, job)
+        completed = list(dict.fromkeys([*completed, kind]))
+        ctx.save(completed_clips=completed)
         raw.unlink(missing_ok=True)
 
     job = _load_job(req.job_id)
@@ -2270,6 +2615,8 @@ async def create_videos(req: CreateVideosRequest, x_minimax_api_key: ApiKeyHeade
         videos[kind] = f"/generated/jobs/{req.job_id}/videos/{kind}.mp4"
     job["videos"] = videos
     job["selected_image"] = selected
+    # Both clips now refer to the selected image (single-clip regeneration was
+    # validated before enqueue). Partial failures keep per-clip provenance.
     job["videos_image_id"] = selected["id"]
     job["status"] = "videos_ready" if all((raw_dir / f"{k}.mp4").is_file() for k in ("idle", "talk")) else "video_partial"
     _save_job(req.job_id, job)
@@ -2294,32 +2641,44 @@ async def create_upload_video(
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in UPLOAD_VIDEO_SUFFIXES:
         raise HTTPException(status_code=400, detail="只支援 mp4 / mov / webm / m4v 視頻")
-    job_id, _job = _ensure_job(job_id)
-    videos_dir = _job_dir(job_id) / "videos"
-    raw = videos_dir / f"{kind}_upload{suffix}"
-    dest = videos_dir / f"{kind}.mp4"
-    try:
-        await _save_upload(file, raw, MAX_UPLOAD_VIDEO_BYTES)
-        info = await asyncio.to_thread(_ffprobe, raw)
-        lo, hi = UPLOAD_VIDEO_DURATION[kind]
-        if not lo <= info["duration"] <= hi:
-            raise HTTPException(status_code=400, detail=f"{kind} 視頻長度要在 {lo}-{hi} 秒之間（而家係 {info['duration']:.1f} 秒）")
-        await asyncio.to_thread(_ffmpeg_process_video, raw, dest, hi)
-    finally:
-        raw.unlink(missing_ok=True)
-    job = _load_job(job_id)
-    videos = job.get("videos") or {}
-    videos[kind] = f"/generated/jobs/{job_id}/videos/{dest.name}"
-    job["videos"] = videos
-    job.setdefault("video_rights_ack", {})[kind] = {"by": username, "at": datetime.datetime.now(OPS_TZ).isoformat()}
-    _save_job(job_id, job)
-    return {"ok": True, "job_id": job_id, "videos": videos}
+    job_id, _job = _ensure_job(job_id, username)
+    async with _job_mutation(job_id):
+        videos_dir = _job_dir(job_id) / "videos"
+        raw = videos_dir / f"{kind}_upload{suffix}"
+        dest = videos_dir / f"{kind}.mp4"
+        try:
+            await _save_upload(file, raw, MAX_UPLOAD_VIDEO_BYTES)
+            info = await _media_run(_ffprobe, raw)
+            lo, hi = UPLOAD_VIDEO_DURATION[kind]
+            if not lo <= info["duration"] <= hi:
+                raise HTTPException(status_code=400, detail=f"{kind} 視頻長度要在 {lo}-{hi} 秒之間（而家係 {info['duration']:.1f} 秒）")
+            await _media_run(_ffmpeg_process_video, raw, dest, hi)
+        finally:
+            raw.unlink(missing_ok=True)
+        job = _load_job(job_id)
+        videos = job.get("videos") or {}
+        videos[kind] = f"/generated/jobs/{job_id}/videos/{dest.name}"
+        job["videos"] = videos
+        job.setdefault("video_image_ids", {}).pop(kind, None)
+        job["videos_image_id"] = ""
+        job.setdefault("video_rights_ack", {})[kind] = {"by": username, "at": datetime.datetime.now(OPS_TZ).isoformat()}
+        _save_job(job_id, job)
+        return {"ok": True, "job_id": job_id, "videos": videos}
 
 
 @app.post("/api/create/finalize")
 async def create_finalize(req: FinalizeCharacterRequest, x_user_code: UserCodeHeader = None, x_session_token: accounts.SessionHeader = None):
     username = _require_creator_access(x_user_code, x_session_token)
-    job = _load_job(req.job_id)
+    final = creation_tasks.finalized(_safe_job_id(req.job_id), username)
+    if final:
+        return final
+    _owned_job(req.job_id, username, claim_legacy=True)
+    async with _job_mutation(req.job_id):
+        return await _finalize_job(req, username)
+
+
+async def _finalize_job(req: FinalizeCharacterRequest, username: str):
+    job = _owned_job(req.job_id, username)
     job_path = _job_dir(req.job_id)
     idle_src = job_path / "videos" / "idle.mp4"
     talk_src = job_path / "videos" / "talk.mp4"
@@ -2329,15 +2688,29 @@ async def create_finalize(req: FinalizeCharacterRequest, x_user_code: UserCodeHe
 
     images = job.get("images") or []
     selected = next((img for img in images if img.get("id") == req.image_id), None) or job.get("selected_image")
+    image_ids = job.get("video_image_ids") or {}
+    if any(image_id and image_id != (selected or {}).get("id") for image_id in image_ids.values()):
+        raise HTTPException(400, "视频与当前形象图不一致，请完成两段视频的生成")
     portrait_src = job_path / "images" / Path(selected.get("url", "")).name if selected else None
     if not portrait_src or not portrait_src.is_file():
         # 只上传了视频、没选形象图：用 idle 第一帧当形象照
         portrait_src = job_path / "videos" / "portrait.jpg"
-        await asyncio.to_thread(_ffmpeg_extract_frame, idle_src, portrait_src)
+        await _media_run(_ffmpeg_extract_frame, idle_src, portrait_src)
         selected = None
 
-    char_id = _new_character_id(req.name_en or req.name)
+    char_id = job.get("finalizing_id") or _new_character_id(req.name_en or req.name)
+    job["finalizing_id"] = char_id
+    _save_job(req.job_id, job)
     dest = USER_CHARACTERS_DIR / char_id
+    if (dest / "character.json").is_file():
+        saved = json.loads((dest / "character.json").read_text())
+        if saved.get("creation_job_id") != req.job_id or saved.get("owner") != username:
+            raise HTTPException(409, "角色保存状态冲突，请联系管理员")
+        result = {"ok": True, "id": char_id, "name": saved["name"], "url": f"/?char={char_id}"}
+        creation_tasks.save_finalized(req.job_id, username, result)
+        char_mgr.register_created(dest, saved)
+        shutil.rmtree(job_path, ignore_errors=True)
+        return result
     knowledge = _clamp_knowledge(req.knowledge_text or "")
     tmp_dest = dest.with_name(f".{dest.name}.tmp-{uuid.uuid4().hex[:8]}")
     try:
@@ -2361,6 +2734,7 @@ async def create_finalize(req: FinalizeCharacterRequest, x_user_code: UserCodeHe
             "tts_language": req.tts_language or DEFAULT_TTS_CONFIG["language_boost"],
             "asr_lang": req.asr_lang.strip(),
             "created_by": username,
+            "creation_job_id": req.job_id,
             "tts_speed": 1.0,
             "tts_vol": 1.0,
             "tts_pitch": 0,
@@ -2383,9 +2757,11 @@ async def create_finalize(req: FinalizeCharacterRequest, x_user_code: UserCodeHe
         shutil.rmtree(tmp_dest, ignore_errors=True)
         raise
 
-    char_mgr.reload()
+    result = {"ok": True, "id": char_id, "name": req.name, "url": f"/?char={char_id}"}
+    creation_tasks.save_finalized(req.job_id, username, result)
+    char_mgr.register_created(dest, cfg)
     shutil.rmtree(job_path, ignore_errors=True)
-    return {"ok": True, "id": char_id, "name": req.name, "url": f"/?char={char_id}"}
+    return result
 
 
 # ── Character API ───────────────────────────────────────
@@ -2607,19 +2983,6 @@ async def auth_me(x_user_code: UserCodeHeader = None):
 
 
 # ── Ops API helpers ────────────────────────────────────
-def _run_ops_cmd(args: list[str], timeout: int = 4) -> dict:
-    try:
-        result = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
-        return {
-            "ok": result.returncode == 0,
-            "returncode": result.returncode,
-            "stdout": result.stdout.strip(),
-            "stderr": result.stderr.strip(),
-        }
-    except Exception as e:
-        return {"ok": False, "returncode": -1, "stdout": "", "stderr": str(e)}
-
-
 def _human_duration(seconds: float) -> str:
     seconds = int(max(seconds, 0))
     days, rem = divmod(seconds, 86400)
@@ -2764,7 +3127,7 @@ def _system_resources() -> dict:
 def _deployment_info() -> dict:
     """当前部署的身份信息。Railway 通过环境变量注入这些值。"""
     if not IS_RAILWAY:
-        return {"platform": "systemd", "host": socket.gethostname()}
+        return {"platform": "local", "host": socket.gethostname()}
     return {
         "platform": "railway",
         "project": os.getenv("RAILWAY_PROJECT_NAME", ""),
@@ -2777,80 +3140,28 @@ def _deployment_info() -> dict:
     }
 
 
-def _service_state(name: str) -> dict:
-    active = _run_ops_cmd(["systemctl", "is-active", name])
-    enabled = _run_ops_cmd(["systemctl", "is-enabled", name])
-    status = "ok" if active["stdout"] == "active" else "error"
-    return {
-        "name": name,
-        "active": active["stdout"] or "unknown",
-        "enabled": enabled["stdout"] or "unknown",
-        "status": status,
-    }
-
-
 def _service_list() -> list[dict]:
-    """按运行平台给出有意义的服务清单。
-
-    容器平台没有 systemd —— 去问 systemctl 只会得到一串假的「未运行」告警。
-    Railway 上真正能反映健康度的是进程自身与平台注入的部署信息。
-    """
-    if not IS_RAILWAY:
-        return [_service_state("digitalhuman.service"), _service_state("nginx.service")]
+    """Report process and platform-managed service status."""
     dep = _deployment_info()
     detail = " · ".join(x for x in (dep.get("service"), dep.get("environment"), dep.get("region")) if x)
-    return [
-        {
-            "name": "digitalhuman (Railway)",
-            "active": "active",
-            "enabled": detail or "railway",
-            "status": "ok",
-            "managed": "railway",
-        },
-        {
+    services = [{
+        "name": "digitalhuman (Railway)" if IS_RAILWAY else "digitalhuman (local)",
+        "active": "active", "enabled": detail or PLATFORM,
+        "status": "ok", "managed": PLATFORM,
+    }]
+    if IS_RAILWAY:
+        services.append({
             "name": "Railway Edge / TLS",
             "active": "active" if dep.get("url") else "unknown",
             "enabled": dep.get("url") or "platform-managed",
-            "status": "ok",
-            "managed": "railway",
-        },
-    ]
+            "status": "ok", "managed": "railway",
+        })
+    return services
 
 
-_JOURNAL_TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z))(\s+)(.*)$")
-
-
-def _journal_to_hkt(text: str) -> str:
-    """Convert journalctl short-iso timestamps to explicit HKT/UTC+8 for operators."""
-    out = []
-    for line in (text or "").splitlines():
-        m = _JOURNAL_TS_RE.match(line)
-        if not m:
-            out.append(line)
-            continue
-        raw_ts, gap, rest = m.groups()
-        try:
-            normalized = raw_ts.replace("Z", "+00:00")
-            dt = datetime.datetime.fromisoformat(normalized).astimezone(OPS_TZ)
-            out.append(f"{dt.strftime('%Y-%m-%dT%H:%M:%S')}+08:00 HKT{gap}{rest}")
-        except ValueError:
-            out.append(line)
-    return "\n".join(out)
-
-
-def _recent_journal(lines: int = 200) -> str:
-    """最近日志。容器平台没有 journalctl，改用进程内的环形缓冲。"""
-    if IS_RAILWAY:
-        return RING_LOGS.dump(lines)
-    result = _run_ops_cmd(
-        ["journalctl", "-u", "digitalhuman.service", "--no-pager", "-n", str(lines), "-o", "short-iso"],
-        timeout=6,
-    )
-    if result["ok"] or result["stdout"]:
-        return _journal_to_hkt(result["stdout"])
-    # 自管机器上 journalctl 不可用时，退回内存缓冲而不是把报错当日志显示
-    fallback = RING_LOGS.dump(lines)
-    return fallback or _journal_to_hkt(result["stderr"])
+def _recent_logs(lines: int = 200) -> str:
+    """Read the process log buffer on Railway and during local development."""
+    return RING_LOGS.dump(lines)
 
 
 def _conversation_summary() -> dict:
@@ -2906,12 +3217,11 @@ def _diagnose(logs: str, resources: dict, services: list[dict]) -> list[dict]:
                 "status": "error",
                 "code": f"service-{service['name']}",
                 "title": f"{service['name']} is not active",
-                "description": (f"Railway reports {service['active']}." if IS_RAILWAY
-                                else f"systemctl reports {service['active']}."),
+                "description": f"Service status: {service['active']}.",
                 "root_cause": "The process may have crashed, failed during boot, or been stopped manually.",
                 "advice": ("Check the deployment logs in the Railway dashboard before redeploying."
                            if IS_RAILWAY
-                           else f"Run journalctl -u {service['name']} -n 100 before restarting."),
+                           else "Check the local process logs before restarting."),
                 "log": "",
             })
 
@@ -3014,7 +3324,9 @@ def _diagnose(logs: str, resources: dict, services: list[dict]) -> list[dict]:
 async def ops_resources(x_user_code: UserCodeHeader = None, x_session_token: accounts.SessionHeader = None):
     """Return system resource data for the ops console."""
     _require_ops_access(x_user_code, x_session_token)
-    return {"ok": True, "resources": _system_resources()}
+    return {"ok": True, "resources": _system_resources(),
+            "creation_queue": creation_tasks.metrics() if creation_tasks else {},
+            "transcoding": media_executor.metrics() if media_executor else {}}
 
 
 @app.get("/api/ops/status")
@@ -3045,7 +3357,7 @@ async def ops_diagnostics(lines: int = 300, x_user_code: UserCodeHeader = None, 
     lines = max(50, min(lines, 2000))
     resources = _system_resources()
     services = _service_list()
-    logs = _recent_journal(lines)
+    logs = _recent_logs(lines)
     return {
         "ok": True,
         "items": _diagnose(logs, resources, services),
@@ -3096,7 +3408,7 @@ def _build_ops_chat_prompt(req: OpsChatRequest) -> tuple[str, str, list[dict]]:
 
     resources = _system_resources()
     services = _service_list()
-    logs = _recent_journal(180)
+    logs = _recent_logs(180)
     diagnostics = _diagnose(logs, resources, services)
     conversations = _conversation_summary()
     chars = char_mgr.list_all()
@@ -3127,7 +3439,7 @@ def _build_ops_chat_prompt(req: OpsChatRequest) -> tuple[str, str, list[dict]]:
 
     answer_language = "English" if (req.language or "").lower().startswith("en") else "中文"
     system = (
-        "你是 Digital Human 东京服务器的只读运维 Chatbot。"
+        "你是 Digital Human 平台的只读运维 Chatbot，生产环境部署在 Railway。"
         "只能基于提供的 JSON 运维上下文回答服务状态、日志异常、对话统计、角色配置路径和排查建议。"
         "不要编造未提供的数据，不要声称已经连接 SSH、重启服务、修改配置、扩缩容或执行任何命令。"
         "如果用户要求写操作，只给出需要人工二次确认的建议命令，并明确你没有执行。"
@@ -3360,7 +3672,7 @@ async def export_conversations(start: str = "", end: str = "", char: str = "", f
 async def export_logs(lines: int = 8000, start: str = "", end: str = "", level: str = "all", q: str = "", x_user_code: UserCodeHeader = None, x_session_token: accounts.SessionHeader = None):
     """Export filtered service logs."""
     _require_ops_access(x_user_code, x_session_token)
-    raw = _recent_journal(max(10, min(lines, 20000)))
+    raw = _recent_logs(max(10, min(lines, 20000)))
     q_l = q.lower().strip()
     level_l = level.lower().strip()
     out_lines = []
@@ -3390,11 +3702,11 @@ async def export_logs(lines: int = 8000, start: str = "", end: str = "", level: 
 async def api_logs(lines: int = 30,
                    x_user_code: UserCodeHeader = None,
                    x_session_token: accounts.SessionHeader = None):
-    """Return recent service logs (journalctl)."""
+    """Return recent process logs from the in-memory buffer."""
     _require_data_access(x_user_code, x_session_token)
     try:
         lines = max(10, min(lines, 8000))
-        return {"logs": _recent_journal(lines).strip(), "stderr": ""}
+        return {"logs": _recent_logs(lines).strip(), "stderr": ""}
     except Exception as e:
         return {"logs": f"Error reading logs: {e}", "stderr": ""}
 
@@ -3455,7 +3767,7 @@ async function fetchLogs() {
     document.getElementById('out').innerHTML = d.logs.split('\\n').map(highlight).join('\\n') || '(no logs)';
     document.getElementById('ts').textContent = new Date().toLocaleTimeString();
   } catch(e) {
-    document.getElementById('out').textContent = '無法載入 (後端未啟用 journalctl)';
+    document.getElementById('out').textContent = '無法載入日誌，請檢查登入狀態及服務連線';
   }
 }
 function toggleAuto() {
@@ -3488,6 +3800,8 @@ def _purge_stale_generated() -> None:
             continue
         for d in base.iterdir():
             try:
+                if base == CREATE_JOBS_DIR and creation_tasks and creation_tasks.active(d.name):
+                    continue
                 if d.is_dir() and d.stat().st_mtime < cutoff:
                     shutil.rmtree(d, ignore_errors=True)
             except OSError:
@@ -3496,7 +3810,6 @@ def _purge_stale_generated() -> None:
 
 for _d in (GENERATED_DIR, USER_CHARACTERS_DIR):
     _d.mkdir(parents=True, exist_ok=True)
-_purge_stale_generated()
 # 系统角色（git）与用户角色（Volume）的头像/视频
 app.mount("/characters", MediaStaticFiles(directory=str(SYSTEM_CHARACTERS_DIR)), name="characters")
 app.mount("/user-characters", MediaStaticFiles(directory=str(USER_CHARACTERS_DIR)), name="user-characters")

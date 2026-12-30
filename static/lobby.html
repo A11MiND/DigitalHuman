@@ -307,6 +307,14 @@
   .busy-hint { flex: 1; align-self: center; text-align: center; font-size: 12.5px; color: var(--muted); }
   .wizard.is-busy .wizard-actions .wiz-btn,
   .wizard.is-busy .wizard-close { opacity: .4; cursor: not-allowed; }
+  .wizard.is-queued .wizard-close { opacity: 1; cursor: pointer; }
+  .creation-queue { margin: 0 0 18px; padding: 14px 16px; background: #f1f4f0; border: 1px solid #dce3d8; border-radius: 12px; }
+  .creation-queue[hidden], .creation-queue [hidden] { display: none; }
+  .creation-queue p { margin: 0 0 6px; overflow-wrap: anywhere; }
+  .creation-queue small { display: block; color: #5d665a; line-height: 1.5; }
+  .creation-queue .queue-controls { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  .creation-queue .queue-controls[hidden] { display: none; }
+  .creation-queue input { min-width: 0; flex: 1 1 200px; padding: 10px; border: 1px solid #bbc4b7; border-radius: 8px; }
   .wizard.is-busy .seg-btn, .wizard.is-busy .switch, .wizard.is-busy .image-choice { cursor: not-allowed; }
   .feedback-box { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line); }
   .feedback-box .btn-row { margin-top: 8px; }
@@ -412,6 +420,14 @@
     </div>
     <div class="wizard-body">
       <div class="wizard-steps" id="wizardSteps"></div>
+      <div class="creation-queue" id="creationQueuePanel" hidden>
+        <p id="creationQueueStatus" role="status" aria-live="polite"></p>
+        <small data-i18n="queue.refresh_safe">任务在后台继续，可以关闭窗口或刷新后恢复。</small>
+        <div class="queue-controls" id="creationQueueControls" hidden>
+          <input type="password" id="creationResumeKey" autocomplete="off" aria-label="MiniMax API Key" placeholder="MiniMax API Key" hidden>
+          <button type="button" class="wiz-btn" id="btnResumeCreation" data-i18n="queue.resume">恢复任务</button>
+        </div>
+      </div>
 
       <!-- 0 · 连接（只有自带 Key 的用户会看到） -->
       <section class="wizard-panel active" data-step="0">
@@ -965,6 +981,8 @@ const emptyCreateState = () => ({
   // 平台生成视频时用的形象图 id；空 = 没有平台生成的视频（或用户上传过自己的）。
   // 换了形象图之后据此判断视频是不是「旧图生成的」。
   videoImageId: '',
+  pendingTask: null,
+  lastTask: null,
 });
 let createState = emptyCreateState();
 
@@ -1048,17 +1066,20 @@ const wizardBusy = new Set();
 function updateWizardBusy() {
   const busy = wizardBusy.size > 0;
   document.querySelector('.wizard').classList.toggle('is-busy', busy);
+  document.querySelector('.wizard').classList.toggle('is-queued', !!createState.pendingTask);
+  wizardPanels.forEach(panel => { panel.inert = busy; });
   $('busyHint').hidden = !busy;
 }
 // 捕获阶段拦截：连键盘触发的点击（Enter/空格）也一起挡住，并且不会走到各按钮自己的 onclick
 wizardOverlay.addEventListener('click', e => {
+  if (createState.pendingTask && e.target.closest('#wizardClose')) return;
   if (wizardBusy.size && e.target.closest('button, .image-choice, .ack, .seg-btn')) {
     e.stopPropagation();
     e.preventDefault();
   }
 }, true);
 window.addEventListener('beforeunload', e => {
-  if (wizardBusy.size) { e.preventDefault(); e.returnValue = ''; }
+  if (wizardBusy.size && !window.CreationQueueUI?.canRefresh()) { e.preventDefault(); e.returnValue = ''; }
 });
 
 function setBusy(btn, busy, text) {
@@ -1095,9 +1116,19 @@ function headersJson() {
 }
 
 async function postJson(url, body) {
-  const res = await fetch(url, { method: 'POST', headers: headersJson(), body: JSON.stringify(body) });
-  const data = await res.json().catch(() => ({}));
-  return { res, data };
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const res = await fetch(url, { method: 'POST', headers: headersJson(), body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      if (res.status >= 500 && url === '/api/create/finalize' && attempt < 3) throw new Error(errMsg(data, 'Connection interrupted'));
+      setTimeout(() => window.CreationQueueUI?.saveDraft(), 0);
+      return { res, data };
+    } catch (error) {
+      if (url !== '/api/create/finalize' || attempt === 3) throw error;
+      // Finalize is idempotent by job_id; a lost response must not create a second character.
+      await new Promise(resolve => setTimeout(resolve, 500 * 2 ** attempt));
+    }
+  }
 }
 
 // ── 步骤导航 ─────────────────────────────────────────────
@@ -1118,13 +1149,15 @@ function showWizardStep(step) {
   if (wizardStep === 5) refreshVideoUi();
   $('wizPrev').style.visibility = wizardStep === first ? 'hidden' : 'visible';
   $('wizNext').style.visibility = wizardStep === wizardPanels.length - 1 ? 'hidden' : 'visible';
+  window.CreationQueueUI?.saveDraft();
 }
 
-function openWizard() {
+async function openWizard() {
   applyKeyMode();
   setKnowledgeMode(knowledgeSmart);
   wizardOverlay.classList.add('open');
-  showWizardStep(firstStep());
+  const restored = await window.CreationQueueUI?.restore();
+  showWizardStep(restored ? wizardStep : firstStep());
   if (usesServerKey()) backgroundKeyCheck();
 }
 
@@ -1169,6 +1202,7 @@ function backgroundKeyCheck() {
 $('btnRetryKey').onclick = () => backgroundKeyCheck();
 
 function closeWizard() {
+  window.CreationQueueUI?.saveDraft();
   wizardOverlay.classList.remove('open');
 }
 
@@ -1211,7 +1245,7 @@ async function ensurePrompt(force = false) {
     throw new Error(I18N.t('wizard.err.fill_required'));
   }
   payload.job_id = createState.promptJobId || '';
-  const { res, data } = await postJson('/api/create/prompt', payload);
+  const { res, data } = await CreationQueueUI.submit('prompt', payload);
   if (!res.ok) throw new Error(errMsg(data, I18N.t('wizard.err.prompt_failed')));
   createState.promptJobId = data.job_id;
   recordPromptEdit();
@@ -1726,7 +1760,7 @@ async function doGenerateImages() {
   else await ensurePrompt(true);
   const imagePrompt = $('wizImagePrompt').value.trim();
   if (!imagePrompt) throw new Error(I18N.t('wizard.err.fill_image_desc'));
-  const { res, data } = await postJson('/api/create/images', {
+  const { res, data } = await CreationQueueUI.submit('images', {
     prompt: imagePrompt,
     reference_description: `${$('wizName').value.trim()} ${$('wizRole').value.trim()}`.trim(),
     count: 4,
@@ -1922,7 +1956,7 @@ async function generateVideos(btn, which) {
   setBusy(btn, true, I18N.t('wizard.video_generating_ellipsis'));
   setStatus('videoStatus', I18N.t(which === 'both' ? 'wizard.generating_videos' : 'wizard.generating_video_one', { kind: which }));
   try {
-    const { res, data } = await postJson('/api/create/videos', {
+    const { res, data } = await CreationQueueUI.submit('videos', {
       job_id: createState.promptJobId,
       image_id: createState.selectedImageId,
       character_name: $('wizName').value.trim(),
@@ -1993,7 +2027,9 @@ $('talkUploadInput').onchange = () => uploadVideo('talk');
 
 // ── 完成 ─────────────────────────────────────────────────
 function resetWizard() {
+  window.CreationQueueUI?.clearDraft();
   createState = emptyCreateState();
+  wizardStep = firstStep();
   promptHistory.reset();
   ['wizName', 'wizNameEn', 'wizRole', 'wizBackground', 'wizSpeaking', 'wizSearchQuery', 'wizKnowledge',
    'wizKnowledgeRequest', 'wizKnowledgeUrls', 'wizSystemPrompt', 'wizImagePrompt', 'wizExternalPrompt',
@@ -2101,5 +2137,6 @@ $('wizTtsVoice').addEventListener('change', function() {
 
 loadCharacters();
 </script>
+<script src="/js/creation-queue.js"></script>
 </body>
 </html>
